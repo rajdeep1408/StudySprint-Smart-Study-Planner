@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>StudySprint — Smart Study Planner</title>
+    <meta
+      name="description"
+      content="StudySprint — Smart Study Planner helps students log sessions, track 7-day goals, maintain study streaks, manage exam countdowns, and run Pomodoro focus blocks."
+    />
+    <meta property="og:title" content="StudySprint — Smart Study Planner" />
+    <meta
+      property="og:description"
+      content="Track study hours, confidence ratings, streaks, exam countdowns, and smart revision plans in one responsive workspace."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#1D4ED8" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="StudySprint" />
+    <link rel="icon" href="./favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="16x16" href="./favicon-16x16.png" />
+    <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="48x48" href="./favicon-48x48.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      (function () {
+        var metaColors = {
+          paper: ['#1D4ED8', '#60A5FA'],
+          ocean: ['#0369A1', '#38BDF8'],
+          forest: ['#15803D', '#4ADE80'],
+          sunset: ['#C2410C', '#FB923C'],
+          lavender: ['#6D28D9', '#A78BFA'],
+          rose: ['#BE123C', '#FB7185'],
+          mint: ['#0F766E', '#2DD4BF'],
+          slate: ['#334155', '#94A3B8'],
+          midnight: ['#818CF8', '#818CF8'],
+          'high-contrast': ['#0000EE', '#8AB4FF'],
+        };
+        var colorTheme = 'paper';
+        var mode = 'light';
+        try {
+          var prefsRaw = window.localStorage.getItem('studysprint_theme_prefs_v1');
+          if (prefsRaw) {
+            var prefs = JSON.parse(prefsRaw);
+            if (prefs && metaColors[prefs.colorTheme]) colorTheme = prefs.colorTheme;
+            if (prefs && prefs.theme === 'dark') mode = 'dark';
+          } else {
+            var appRaw = window.localStorage.getItem('studysprint_app_data_v1');
+            if (appRaw) {
+              var app = JSON.parse(appRaw);
+              if (app && metaColors[app.colorTheme]) colorTheme = app.colorTheme;
+              if (app && app.theme === 'dark') mode = 'dark';
+            }
+          }
+        } catch (e) {}
+        var effectiveMode = colorTheme === 'midnight' ? 'dark' : mode;
+        var root = document.documentElement;
+        root.setAttribute('data-theme', colorTheme);
+        if (effectiveMode === 'dark') {
+          root.classList.add('dark');
+        } else {
+          root.classList.remove('dark');
+        }
+        root.style.colorScheme = effectiveMode;
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta && metaColors[colorTheme]) {
+          meta.setAttribute(
+            'content',
+            metaColors[colorTheme][effectiveMode === 'dark' ? 1 : 0]
+          );
+        }
+      })();
+    </script>
+  </head>
+  <body class="antialiased selection:bg-[var(--accent-soft)] selection:text-[var(--text-ink)]">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
