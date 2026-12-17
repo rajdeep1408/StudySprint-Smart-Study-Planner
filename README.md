@@ -91,3 +91,78 @@ Badges are computed purely from `sessions` and `weeklyGoalHours` (never stored s
 ## Security & Secrets Confirmation
 
 This repository contains **no secrets, API keys, tokens, servers, or external backend calls**. All application state and sample data remain strictly client-side in browser `localStorage`.
+
+---
+
+## Installation & Local Setup
+
+### Prerequisites
+
+- Node.js 20.19+ or 22.12+
+- npm
+- A modern web browser
+
+### Setup Instructions
+
+1. Clone the repository:
+
+   git clone https://github.com/rajdeep1408/StudySprint-Smart-Study-Planner.git
+
+2. Open the project directory:
+
+   cd StudySprint-Smart-Study-Planner
+
+3. Install dependencies:
+
+   npm install
+
+4. Start the development server:
+
+   npm run dev
+
+5. Open the local URL displayed in the terminal.
+
+### Production Build
+
+Run `npm run build` to generate the production build.
+
+---
+
+## AI Tools & Development Credits
+
+- **Google AI Studio (Gemini):** AI-assisted application development, feature implementation, UI/UX design, and debugging.
+- **ChatGPT:** Project planning, prompt refinement, feature evaluation, debugging assistance, and documentation.
+
+AI tools were used to assist development, while project decisions, feature selection, and refinements were directed by the project creator.
+
+---
+
+## Live Demo
+
+[Launch StudySprint](https://studysprint-smart-study-planner.ai.studio)
+
+StudySprint is designed for desktop, tablet, and mobile browsers without requiring registration or login.
+
+---
+
+## Problem Statement
+
+Students often struggle with inconsistent study habits, ineffective time management, neglected subjects, and examination preparation.
+
+Traditional study planners require manual tracking and provide limited actionable insights.
+
+---
+
+## Our Solution
+
+StudySprint transforms logged study sessions into meaningful academic insights through automated analytics, personalized revision suggestions, smart reminders, goal tracking, and productivity tools.
+
+The application helps students make informed study decisions while keeping their data private through local-first storage.
+
+---
+
+## Target Users
+
+- School and college students
+- Students preparing for competitive examinations
+- Students looking to improve study consistency and time management
