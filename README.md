@@ -137,6 +137,27 @@ AI tools were used to assist development, while project decisions, feature selec
 
 ---
 
+## Application Screenshots
+
+### Dashboard
+![Dashboard](dashboard.png.png)
+
+### Session Logging & Pomodoro Timer
+![Session and Timer](session-timer.png.png)
+
+### Study History
+![Study History](history.png.png)
+
+### Insights & Rewards
+![Insights and Rewards](insights.png.png)
+
+### Dark Mode
+![Dark Mode](dark-mode.png.png)
+
+### Mobile Experience
+<img src="mobile.png.jpeg" alt="Mobile Dashboard" width="300">
+---
+
 ## Live Demo
 
 [Launch StudySprint](https://studysprint-smart-study-planner.ai.studio)
