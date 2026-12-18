@@ -708,36 +708,64 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
           </div>
 
           <div className="space-y-2.5">
-            {suggestions.map((item, idx) => (
-              <div
-                key={item.subject}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hairline bg-canvas/80 p-3.5"
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2 text-sm font-semibold text-ink">
-                    <span className="font-mono-num text-xs text-cyan">
-                      0{idx + 1}.
-                    </span>
-                    <span className="truncate">{item.subject}</span>
-                    <span className="text-xs font-normal text-muted">
-                      · Suggested {item.suggestedMinutes}m
-                    </span>
-                  </div>
-                  <p className="mt-0.5 text-xs text-muted">{item.reason}</p>
+            {suggestions.length === 0 ? (
+              <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-hairline bg-canvas/70 px-4 py-8 text-center">
+                <p className="text-sm font-semibold text-ink">
+                  No revision priorities yet
+                </p>
+                <p className="mt-1 text-xs text-muted">
+                  Select subjects in Settings or log a study session to generate tailored recommendations.
+                </p>
+                <div className="mt-4 flex flex-wrap justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onGoToLog()}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-accent px-4 text-xs font-semibold text-on-accent transition-colors hover:bg-accent-hover"
+                  >
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                    <span>Log Session</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSelectTab('insights')}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-hairline bg-surface px-4 text-xs font-semibold text-ink transition-colors hover:bg-subtle"
+                  >
+                    <span>Manage Subjects</span>
+                  </button>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    onStartFocusForSubject(item.subject, item.suggestedMinutes)
-                  }
-                  className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-accent px-4 text-xs font-semibold text-on-accent transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-accent"
-                >
-                  <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Start</span>
-                </button>
               </div>
-            ))}
+            ) : (
+              suggestions.map((item, idx) => (
+                <div
+                  key={item.subject}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hairline bg-canvas/80 p-3.5"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 text-sm font-semibold text-ink">
+                      <span className="font-mono-num text-xs text-cyan">
+                        0{idx + 1}.
+                      </span>
+                      <span className="truncate">{item.subject}</span>
+                      <span className="text-xs font-normal text-muted">
+                        · Suggested {item.suggestedMinutes}m
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-xs text-muted">{item.reason}</p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onStartFocusForSubject(item.subject, item.suggestedMinutes)
+                    }
+                    className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-accent px-4 text-xs font-semibold text-on-accent transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-accent"
+                  >
+                    <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Start</span>
+                  </button>
+                </div>
+              ))
+            )}
           </div>
         </section>
 

@@ -93,10 +93,16 @@ export const EditSessionModal: React.FC<EditSessionModalProps> = ({
             <input
               id="edit-subject"
               type="text"
+              list="edit-subject-list"
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
               className="mt-1 min-h-[44px] w-full rounded-xl border border-hairline bg-canvas px-3 text-sm text-ink focus:border-accent focus:outline-none"
             />
+            <datalist id="edit-subject-list">
+              {availableSubjects.map((s) => (
+                <option key={s} value={s} />
+              ))}
+            </datalist>
             {errors.subject ? (
               <p role="alert" className="mt-1 text-xs text-danger">
                 {errors.subject}

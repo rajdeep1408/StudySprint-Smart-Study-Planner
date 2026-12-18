@@ -16,10 +16,11 @@ import {
   TimerRuntimeState,
 } from '../types/study';
 import { formatTimerClock } from '../utils/dateUtils';
-import { DEFAULT_SUBJECTS, normalizeSubject, validateSessionInput } from '../utils/validation';
+import { normalizeSubject, validateSessionInput } from '../utils/validation';
 
 interface LogTabProps {
   todayKey: string;
+  activeSubjects: string[];
   availableSubjects: string[];
   prefillSubject?: string;
   onAddSession: (session: Omit<StudySession, 'id'>) => void;
@@ -44,6 +45,7 @@ const CONFIDENCE_LABELS: Record<number, string> = {
 
 export const LogTab: React.FC<LogTabProps> = ({
   todayKey,
+  activeSubjects,
   availableSubjects,
   prefillSubject,
   onAddSession,
@@ -96,9 +98,7 @@ export const LogTab: React.FC<LogTabProps> = ({
     setCustomBreakInput(String(timerConfig.breakMinutes));
   }, [timerConfig.focusMinutes, timerConfig.breakMinutes]);
 
-  const subjectChips = Array.from(
-    new Set([...availableSubjects, ...DEFAULT_SUBJECTS])
-  );
+  const subjectChips = activeSubjects;
 
   const handleManualSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -162,7 +162,10 @@ export const LogTab: React.FC<LogTabProps> = ({
     if (!timerState.completedFocusMinutes) return;
 
     const cleanSubject =
-      normalizeSubject(timerState.subject, availableSubjects) || 'Mathematics';
+      normalizeSubject(timerState.subject, availableSubjects) ||
+      activeSubjects[0] ||
+      availableSubjects[0] ||
+      'General Study';
 
     onAddSession({
       date: todayKey,
@@ -249,7 +252,11 @@ export const LogTab: React.FC<LogTabProps> = ({
                 list="subject-suggestions"
                 value={subject}
                 onChange={(e) => setSubject(e.target.value)}
-                placeholder="e.g., Science, Mathematics"
+                placeholder={
+                  subjectChips.length > 0
+                    ? `e.g., ${subjectChips.slice(0, 2).join(', ')}`
+                    : 'Enter a subject name'
+                }
                 className="mt-1.5 min-h-[44px] w-full rounded-xl border border-hairline bg-canvas px-3.5 text-sm text-ink transition-colors focus:border-accent focus:outline-none"
               />
               <datalist id="subject-suggestions">
@@ -259,26 +266,32 @@ export const LogTab: React.FC<LogTabProps> = ({
               </datalist>
 
               {/* Quick pick subject buttons */}
-              <div className="mt-2.5 flex flex-wrap gap-1.5">
-                {subjectChips.map((chip) => {
-                  const isPicked =
-                    subject.trim().toLowerCase() === chip.toLowerCase();
-                  return (
-                    <button
-                      key={chip}
-                      type="button"
-                      onClick={() => setSubject(chip)}
-                      className={`min-h-[36px] rounded-lg border px-3 text-xs font-semibold transition-colors ${
-                        isPicked
-                          ? 'border-accent bg-accent-soft text-accent'
-                          : 'border-hairline bg-canvas text-muted hover:bg-subtle hover:text-ink'
-                      }`}
-                    >
-                      {chip}
-                    </button>
-                  );
-                })}
-              </div>
+              {subjectChips.length > 0 ? (
+                <div className="mt-2.5 flex flex-wrap gap-1.5">
+                  {subjectChips.map((chip) => {
+                    const isPicked =
+                      subject.trim().toLowerCase() === chip.toLowerCase();
+                    return (
+                      <button
+                        key={chip}
+                        type="button"
+                        onClick={() => setSubject(chip)}
+                        className={`min-h-[36px] rounded-lg border px-3 text-xs font-semibold transition-colors ${
+                          isPicked
+                            ? 'border-accent bg-accent-soft text-accent'
+                            : 'border-hairline bg-canvas text-muted hover:bg-subtle hover:text-ink'
+                        }`}
+                      >
+                        {chip}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="mt-2 text-xs text-muted">
+                  No active subjects configured. Type any subject above or manage subjects in Insights &amp; Rewards.
+                </p>
+              )}
               {formErrors.subject ? (
                 <p role="alert" className="mt-1.5 text-xs font-medium text-danger">
                   {formErrors.subject}
@@ -520,15 +533,24 @@ export const LogTab: React.FC<LogTabProps> = ({
             </label>
             <select
               id="timer-subject"
-              value={timerState.subject}
+              value={
+                subjectChips.length > 0
+                  ? timerState.subject || subjectChips[0]
+                  : ''
+              }
               onChange={(e) => onChangeTimerSubject(e.target.value)}
-              className="mt-1 min-h-[44px] w-full rounded-xl border border-hairline bg-canvas px-3 text-sm font-medium text-ink focus:border-accent focus:outline-none"
+              disabled={subjectChips.length === 0}
+              className="mt-1 min-h-[44px] w-full rounded-xl border border-hairline bg-canvas px-3 text-sm font-medium text-ink focus:border-accent focus:outline-none disabled:opacity-60"
             >
-              {subjectChips.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
+              {subjectChips.length === 0 ? (
+                <option value="">No active subjects configured</option>
+              ) : (
+                subjectChips.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))
+              )}
             </select>
           </div>
 

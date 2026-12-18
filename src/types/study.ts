@@ -42,6 +42,11 @@ export interface ExamItem {
 
 export type SubjectTargets = Record<string, number>;
 
+export interface SubjectPreference {
+  name: string;
+  archived: boolean;
+}
+
 export interface TimerConfig {
   focusMinutes: number;
   breakMinutes: number;

@@ -1,12 +1,26 @@
 import { parseLocalDateKey } from './dateUtils';
 
-export const DEFAULT_SUBJECTS = [
+export const SUGGESTED_SUBJECTS = [
   'Mathematics',
-  'Science',
+  'Physics',
+  'Chemistry',
+  'Biology',
   'English',
+  'Computer Science',
   'History',
+  'Geography',
+];
+
+export const DEMO_SUBJECTS = [
+  'Mathematics',
+  'Physics',
+  'Chemistry',
+  'English',
   'Computer Science',
 ];
+
+export const MIN_SETUP_SUBJECTS = 3;
+export const MAX_SUBJECT_NAME_LENGTH = 60;
 
 /**
  * Trims whitespace, collapses internal multiple spaces, and matches
@@ -16,12 +30,11 @@ export function normalizeSubject(
   raw: string,
   existingSubjects: string[] = []
 ): string {
-  const collapsed = raw.trim().replace(/\s+/g, ' ');
+  const collapsed = String(raw ?? '').trim().replace(/\s+/g, ' ');
   if (!collapsed) return '';
 
   const lower = collapsed.toLowerCase();
-  const candidates = [...existingSubjects, ...DEFAULT_SUBJECTS];
-  for (const candidate of candidates) {
+  for (const candidate of existingSubjects) {
     if (candidate.trim().toLowerCase() === lower) {
       return candidate.trim();
     }
@@ -32,6 +45,44 @@ export function normalizeSubject(
     return collapsed.charAt(0).toUpperCase() + collapsed.slice(1);
   }
   return collapsed;
+}
+
+/**
+ * Validates a subject name for setup, adding, or renaming.
+ * Rejects blank names, excessively long names, and case-insensitive duplicates.
+ */
+export function validateSubjectName(
+  raw: string,
+  existingSubjects: string[] = []
+): { valid: boolean; error?: string; value?: string } {
+  const collapsed = String(raw ?? '').trim().replace(/\s+/g, ' ');
+  if (!collapsed) {
+    return { valid: false, error: 'Please enter a subject name.' };
+  }
+  if (collapsed.length > MAX_SUBJECT_NAME_LENGTH) {
+    return {
+      valid: false,
+      error: `Subject name must be ${MAX_SUBJECT_NAME_LENGTH} characters or fewer.`,
+    };
+  }
+
+  const lower = collapsed.toLowerCase();
+  const duplicate = existingSubjects.find(
+    (item) => item.trim().toLowerCase() === lower
+  );
+  if (duplicate) {
+    return {
+      valid: false,
+      error: `"${duplicate.trim()}" is already in your subjects.`,
+    };
+  }
+
+  const formatted =
+    collapsed === lower
+      ? collapsed.charAt(0).toUpperCase() + collapsed.slice(1)
+      : collapsed;
+
+  return { valid: true, value: formatted };
 }
 
 export interface SessionValidationResult {

@@ -14,6 +14,7 @@ import {
   ExamItem,
   PersistedAppData,
   StudySession,
+  SubjectPreference,
   TimerChannelState,
   TimerConfig,
   TimerMode,
@@ -36,19 +37,29 @@ import {
 } from './utils/analytics';
 import { formatTimerClock, getLocalDateKey } from './utils/dateUtils';
 import {
+  clearAllStudySprintStorage,
+  createEmptyData,
+  createIdleTimerRuntime,
   createSampleData,
+  DEFAULT_TIMER_CONFIG,
   hasSeenWelcome,
   loadAppData,
   loadTimerRuntime,
   loadUserName,
   markWelcomeSeen,
+  migrateExistingSubjects,
   saveAppData,
+  saveSubjectPreferences,
   saveThemePrefs,
   saveTimerRuntime,
   saveUserName,
 } from './utils/storage';
-import { getEffectiveThemeMode, getMetaThemeColor } from './utils/themes';
-import { DEFAULT_SUBJECTS } from './utils/validation';
+import {
+  DEFAULT_COLOR_THEME,
+  getEffectiveThemeMode,
+  getMetaThemeColor,
+} from './utils/themes';
+import { DEMO_SUBJECTS, validateSubjectName } from './utils/validation';
 
 function playGentleChime(): void {
   try {
@@ -113,11 +124,22 @@ export default function App() {
   const [currentHour, setCurrentHour] = useState<number>(() =>
     new Date().getHours()
   );
+  const [initialSetup] = useState(() => {
+    const loadedData = loadAppData();
+    const migratedSubjects = migrateExistingSubjects(loadedData) ?? [];
+    return {
+      data: loadedData,
+      subjectPrefs: migratedSubjects,
+    };
+  });
   const [userName, setUserName] = useState<string | null>(() => loadUserName());
   const [welcomeOpen, setWelcomeOpen] = useState<boolean>(
     () => !hasSeenWelcome()
   );
-  const [data, setData] = useState<PersistedAppData>(() => loadAppData());
+  const [data, setData] = useState<PersistedAppData>(() => initialSetup.data);
+  const [subjectPrefs, setSubjectPrefs] = useState<SubjectPreference[]>(
+    () => initialSetup.subjectPrefs
+  );
   const [activeTab, setActiveTab] = useState<AppTab>('dashboard');
   const [prefillLogSubject, setPrefillLogSubject] = useState<
     string | undefined
@@ -130,11 +152,14 @@ export default function App() {
     'sample' | 'clear' | null
   >(null);
 
-  const [timerState, setTimerState] = useState<TimerRuntimeState>(() =>
-    loadTimerRuntime(DEFAULT_SUBJECTS[0], data.timerConfig)
-  );
+  const [timerState, setTimerState] = useState<TimerRuntimeState>(() => {
+    const defaultTimerSubj =
+      initialSetup.subjectPrefs.find((s) => !s.archived)?.name ?? '';
+    return loadTimerRuntime(defaultTimerSubj, initialSetup.data.timerConfig);
+  });
 
   const effectiveTheme = getEffectiveThemeMode(data.colorTheme, data.theme);
+  const pendingClearStorageRef = useRef(false);
 
   // Sync colorTheme, light/dark mode class, and browser theme-color on <html>
   useEffect(() => {
@@ -151,17 +176,23 @@ export default function App() {
       );
     }
 
-    saveThemePrefs(data.colorTheme, data.theme);
+    if (!pendingClearStorageRef.current) {
+      saveThemePrefs(data.colorTheme, data.theme);
+    }
   }, [data.colorTheme, data.theme, effectiveTheme]);
 
   // Persist app data
   useEffect(() => {
-    saveAppData(data);
+    if (!pendingClearStorageRef.current) {
+      saveAppData(data);
+    }
   }, [data]);
 
   // Persist timer runtime state
   useEffect(() => {
-    saveTimerRuntime(timerState);
+    if (!pendingClearStorageRef.current) {
+      saveTimerRuntime(timerState);
+    }
   }, [timerState]);
 
   // Recompute "today" & local greeting hour automatically as clock/midnight changes
@@ -338,14 +369,53 @@ export default function App() {
     };
   }, [activeRunningTimer]);
 
-  // Derived analytics (pure single-source-of-truth selectors)
+  // Derived subjects & analytics (pure single-source-of-truth selectors)
+  const activeSubjects = useMemo(
+    () => subjectPrefs.filter((s) => !s.archived).map((s) => s.name),
+    [subjectPrefs]
+  );
+
+  const archivedSubjectSet = useMemo(
+    () =>
+      new Set(
+        subjectPrefs
+          .filter((s) => s.archived)
+          .map((s) => s.name.trim().toLowerCase())
+      ),
+    [subjectPrefs]
+  );
+
   const availableSubjects = useMemo(() => {
-    const set = new Set<string>();
-    for (const s of data.sessions) set.add(s.subject);
-    for (const e of data.exams) set.add(e.subject);
-    for (const k of Object.keys(data.subjectTargets)) set.add(k);
-    return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [data.sessions, data.exams, data.subjectTargets]);
+    const seen = new Set<string>();
+    const result: string[] = [];
+    const add = (raw: string) => {
+      const clean = raw.trim();
+      if (!clean) return;
+      const key = clean.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      result.push(clean);
+    };
+    for (const s of activeSubjects) add(s);
+    for (const s of subjectPrefs) add(s.name);
+    for (const s of data.sessions) add(s.subject);
+    for (const e of data.exams) add(e.subject);
+    for (const k of Object.keys(data.subjectTargets)) add(k);
+    return result;
+  }, [activeSubjects, subjectPrefs, data.sessions, data.exams, data.subjectTargets]);
+
+  // Keep Pomodoro timer subject aligned with active subjects when idle/paused
+  useEffect(() => {
+    if (activeSubjects.length === 0) return;
+    setTimerState((prev) => {
+      if (prev.focus.status === 'running') return prev;
+      const matchesActive = activeSubjects.some(
+        (s) => s.toLowerCase() === prev.subject.trim().toLowerCase()
+      );
+      if (matchesActive) return prev;
+      return { ...prev, subject: activeSubjects[0] };
+    });
+  }, [activeSubjects]);
 
   const thisWeekMinutes = useMemo(
     () => getThisWeekMinutes(data.sessions, todayKey),
@@ -363,13 +433,13 @@ export default function App() {
   );
 
   const weakestSubject = useMemo(
-    () => getWeakestSubject(data.sessions),
-    [data.sessions]
+    () => getWeakestSubject(data.sessions, archivedSubjectSet),
+    [data.sessions, archivedSubjectSet]
   );
 
   const inactivityAlerts = useMemo(
-    () => getInactivityAlerts(data.sessions, todayKey),
-    [data.sessions, todayKey]
+    () => getInactivityAlerts(data.sessions, todayKey, archivedSubjectSet),
+    [data.sessions, todayKey, archivedSubjectSet]
   );
 
   const extraAlerts = useMemo(
@@ -378,9 +448,10 @@ export default function App() {
         data.sessions,
         data.exams,
         data.subjectTargets,
-        todayKey
+        todayKey,
+        archivedSubjectSet
       ),
-    [data.sessions, data.exams, data.subjectTargets, todayKey]
+    [data.sessions, data.exams, data.subjectTargets, todayKey, archivedSubjectSet]
   );
 
   const dailyMinimum = useMemo(
@@ -399,8 +470,14 @@ export default function App() {
   );
 
   const weeklyRecap = useMemo(
-    () => computeWeeklyRecap(data.sessions, data.weeklyGoalHours, todayKey),
-    [data.sessions, data.weeklyGoalHours, todayKey]
+    () =>
+      computeWeeklyRecap(
+        data.sessions,
+        data.weeklyGoalHours,
+        todayKey,
+        archivedSubjectSet
+      ),
+    [data.sessions, data.weeklyGoalHours, todayKey, archivedSubjectSet]
   );
 
   const suggestions = useMemo(
@@ -409,9 +486,18 @@ export default function App() {
         data.sessions,
         data.exams,
         data.subjectTargets,
-        todayKey
+        todayKey,
+        activeSubjects,
+        archivedSubjectSet
       ),
-    [data.sessions, data.exams, data.subjectTargets, todayKey]
+    [
+      data.sessions,
+      data.exams,
+      data.subjectTargets,
+      todayKey,
+      activeSubjects,
+      archivedSubjectSet,
+    ]
   );
 
   const subjectTargetProgress = useMemo(
@@ -447,28 +533,222 @@ export default function App() {
     }
   }, [badges, data.seenBadges, pushToast]);
 
-  // Handlers
-  const handleCompleteWelcome = (name: string) => {
-    saveUserName(name);
-    markWelcomeSeen();
-    setUserName(name);
-    setWelcomeOpen(false);
+  // Subject preference helpers
+  const persistSubjects = useCallback(
+    (updater: (prev: SubjectPreference[]) => SubjectPreference[]) => {
+      setSubjectPrefs((prev) => {
+        const next = updater(prev);
+        saveSubjectPreferences(next);
+        return next;
+      });
+    },
+    []
+  );
+
+  const ensureSubjectsRegistered = useCallback(
+    (rawNames: string[]) => {
+      const cleaned = rawNames
+        .map((n) => n.trim().replace(/\s+/g, ' '))
+        .filter(Boolean);
+      if (cleaned.length === 0) return;
+      persistSubjects((prev) => {
+        const seen = new Set(prev.map((s) => s.name.toLowerCase()));
+        const additions: SubjectPreference[] = [];
+        for (const name of cleaned) {
+          const key = name.toLowerCase();
+          if (seen.has(key)) continue;
+          seen.add(key);
+          additions.push({ name, archived: false });
+        }
+        return additions.length > 0 ? [...prev, ...additions] : prev;
+      });
+    },
+    [persistSubjects]
+  );
+
+  const ensureSubjectRegistered = useCallback(
+    (rawName: string) => {
+      ensureSubjectsRegistered([rawName]);
+    },
+    [ensureSubjectsRegistered]
+  );
+
+  const handleAddSubject = (rawName: string) => {
+    const collapsed = rawName.trim().replace(/\s+/g, ' ');
+    const archivedMatch = subjectPrefs.find(
+      (s) => s.archived && s.name.toLowerCase() === collapsed.toLowerCase()
+    );
+    if (archivedMatch) {
+      return {
+        ok: false,
+        error: `"${archivedMatch.name}" is currently archived — restore it below.`,
+      };
+    }
+
+    const check = validateSubjectName(
+      rawName,
+      subjectPrefs.map((s) => s.name)
+    );
+    if (!check.valid || !check.value) {
+      return { ok: false, error: check.error ?? 'Invalid subject name.' };
+    }
+
+    const nextName = check.value;
+    persistSubjects((prev) => {
+      if (prev.some((s) => s.name.toLowerCase() === nextName.toLowerCase())) {
+        return prev;
+      }
+      return [...prev, { name: nextName, archived: false }];
+    });
+    return { ok: true, value: nextName };
   };
 
-  const handleSkipWelcome = () => {
-    saveUserName(null);
+  const handleRenameSubject = (oldName: string, rawNewName: string) => {
+    const oldLower = oldName.trim().toLowerCase();
+    const otherNames = subjectPrefs
+      .filter((s) => s.name.toLowerCase() !== oldLower)
+      .map((s) => s.name);
+
+    const check = validateSubjectName(rawNewName, otherNames);
+    if (!check.valid || !check.value) {
+      return { ok: false, error: check.error ?? 'Invalid subject name.' };
+    }
+
+    const newName = check.value;
+    if (newName === oldName) {
+      return { ok: true, value: newName };
+    }
+
+    persistSubjects((prev) =>
+      prev.map((s) =>
+        s.name.toLowerCase() === oldLower ? { ...s, name: newName } : s
+      )
+    );
+
+    setData((prev) => {
+      const nextSessions = prev.sessions.map((s) =>
+        s.subject.trim().toLowerCase() === oldLower
+          ? { ...s, subject: newName }
+          : s
+      );
+      const nextExams = prev.exams.map((e) =>
+        e.subject.trim().toLowerCase() === oldLower
+          ? { ...e, subject: newName }
+          : e
+      );
+      const nextTargets: Record<string, number> = {};
+      for (const [k, v] of Object.entries(prev.subjectTargets)) {
+        if (k.trim().toLowerCase() === oldLower) {
+          nextTargets[newName] = v;
+        } else {
+          nextTargets[k] = v;
+        }
+      }
+      return {
+        ...prev,
+        sessions: nextSessions,
+        exams: nextExams,
+        subjectTargets: nextTargets,
+      };
+    });
+
+    setTimerState((prev) =>
+      prev.subject.trim().toLowerCase() === oldLower
+        ? { ...prev, subject: newName }
+        : prev
+    );
+    setPrefillLogSubject((prev) =>
+      prev && prev.trim().toLowerCase() === oldLower ? newName : prev
+    );
+
+    pushToast({
+      kind: 'info',
+      title: 'Subject renamed',
+      subtitle: `${oldName} → ${newName}`,
+    });
+
+    return { ok: true, value: newName };
+  };
+
+  const handleArchiveSubject = (name: string) => {
+    const lower = name.trim().toLowerCase();
+    persistSubjects((prev) =>
+      prev.map((s) =>
+        s.name.toLowerCase() === lower ? { ...s, archived: true } : s
+      )
+    );
+    setPrefillLogSubject((prev) =>
+      prev && prev.trim().toLowerCase() === lower ? undefined : prev
+    );
+  };
+
+  const handleUnarchiveSubject = (name: string) => {
+    const lower = name.trim().toLowerCase();
+    persistSubjects((prev) =>
+      prev.map((s) =>
+        s.name.toLowerCase() === lower ? { ...s, archived: false } : s
+      )
+    );
+  };
+
+  // Handlers
+  const handleCompleteWelcome = (name: string | null, subjects: string[]) => {
+    pendingClearStorageRef.current = false;
+    const prefs: SubjectPreference[] = subjects.map((subj) => ({
+      name: subj,
+      archived: false,
+    }));
+    saveUserName(name);
+    saveSubjectPreferences(prefs);
     markWelcomeSeen();
-    setUserName(null);
+    saveAppData(data);
+    saveThemePrefs(data.colorTheme, data.theme);
+    const nextTimerState: TimerRuntimeState =
+      subjects.length > 0 && timerState.focus.status === 'idle'
+        ? { ...timerState, subject: subjects[0] }
+        : timerState;
+    saveTimerRuntime(nextTimerState);
+    setUserName(name);
+    setSubjectPrefs(prefs);
     setWelcomeOpen(false);
+    if (nextTimerState !== timerState) {
+      setTimerState(nextTimerState);
+    }
+  };
+
+  const handleSkipWelcome = (subjects: string[]) => {
+    pendingClearStorageRef.current = false;
+    const prefs: SubjectPreference[] = subjects.map((subj) => ({
+      name: subj,
+      archived: false,
+    }));
+    saveUserName(null);
+    saveSubjectPreferences(prefs);
+    markWelcomeSeen();
+    saveAppData(data);
+    saveThemePrefs(data.colorTheme, data.theme);
+    const nextTimerState: TimerRuntimeState =
+      subjects.length > 0 && timerState.focus.status === 'idle'
+        ? { ...timerState, subject: subjects[0] }
+        : timerState;
+    saveTimerRuntime(nextTimerState);
+    setUserName(null);
+    setSubjectPrefs(prefs);
+    setWelcomeOpen(false);
+    if (nextTimerState !== timerState) {
+      setTimerState(nextTimerState);
+    }
   };
 
   const handleUpdateUserName = (nextName: string | null) => {
+    pendingClearStorageRef.current = false;
     saveUserName(nextName);
     markWelcomeSeen();
     setUserName(nextName);
   };
 
   const handleToggleTheme = () => {
+    pendingClearStorageRef.current = false;
     setData((prev) => {
       if (prev.colorTheme === 'midnight') return prev;
       const nextTheme = prev.theme === 'dark' ? 'light' : 'dark';
@@ -481,6 +761,7 @@ export default function App() {
   };
 
   const handleSelectColorTheme = (colorTheme: ColorThemeId) => {
+    pendingClearStorageRef.current = false;
     setData((prev) => {
       saveThemePrefs(colorTheme, prev.theme);
       return {
@@ -495,6 +776,7 @@ export default function App() {
   };
 
   const handleAddSession = (input: Omit<StudySession, 'id'>) => {
+    ensureSubjectRegistered(input.subject);
     setData((prev) => {
       const maxExisting = prev.sessions.reduce(
         (max, s) =>
@@ -522,6 +804,7 @@ export default function App() {
   };
 
   const handleUpdateSession = (updated: StudySession) => {
+    ensureSubjectRegistered(updated.subject);
     setData((prev) => ({
       ...prev,
       sessions: prev.sessions.map((s) =>
@@ -567,6 +850,7 @@ export default function App() {
   };
 
   const handleAddExam = (exam: Omit<ExamItem, 'id'>) => {
+    ensureSubjectRegistered(exam.subject);
     setData((prev) => ({
       ...prev,
       exams: [...prev.exams, { id: makeId('exam'), ...exam }],
@@ -574,6 +858,7 @@ export default function App() {
   };
 
   const handleUpdateExam = (updated: ExamItem) => {
+    ensureSubjectRegistered(updated.subject);
     setData((prev) => ({
       ...prev,
       exams: prev.exams.map((e) => (e.id === updated.id ? updated : e)),
@@ -588,6 +873,7 @@ export default function App() {
   };
 
   const handleSetSubjectTarget = (subject: string, hours: number) => {
+    ensureSubjectRegistered(subject);
     setData((prev) => ({
       ...prev,
       subjectTargets: {
@@ -733,33 +1019,83 @@ export default function App() {
 
   const handleConfirmAction = () => {
     if (confirmModal === 'sample') {
+      pendingClearStorageRef.current = false;
+      const hasExistingName = Boolean(userName && userName.trim().length > 0);
+      const hasConfiguredSubjects = activeSubjects.length > 0;
+      const targetSubjects = hasConfiguredSubjects
+        ? activeSubjects
+        : DEMO_SUBJECTS;
+
+      if (!hasExistingName) {
+        saveUserName('Alex');
+        markWelcomeSeen();
+        setUserName('Alex');
+      }
+
+      if (!hasConfiguredSubjects) {
+        const archivedPreserved = subjectPrefs.filter(
+          (p) =>
+            p.archived &&
+            !DEMO_SUBJECTS.some(
+              (d) => d.toLowerCase() === p.name.toLowerCase()
+            )
+        );
+        const nextPrefs: SubjectPreference[] = [
+          ...DEMO_SUBJECTS.map((name) => ({ name, archived: false })),
+          ...archivedPreserved,
+        ];
+        saveSubjectPreferences(nextPrefs);
+        markWelcomeSeen();
+        setSubjectPrefs(nextPrefs);
+      }
+
       const freshSample = createSampleData(
         todayKey,
         data.theme,
-        data.colorTheme
+        data.colorTheme,
+        targetSubjects
       );
       setData(freshSample);
       saveAppData(freshSample);
+      setTimerState((prev) =>
+        prev.focus.status === 'running'
+          ? prev
+          : { ...prev, subject: targetSubjects[0] }
+      );
       pushToast({
         kind: 'info',
         title: 'Sample data loaded',
-        subtitle: 'All dates adjusted relative to today.',
+        subtitle: hasConfiguredSubjects
+          ? 'Adapted to your selected subjects with dates relative to today.'
+          : 'Demo profile ("Alex") loaded with dates relative to today.',
       });
     } else if (confirmModal === 'clear') {
-      setData((prev) => ({
-        sessions: [],
-        weeklyGoalHours: 12,
-        exams: [],
-        subjectTargets: {},
-        seenBadges: [],
-        timerConfig: prev.timerConfig,
-        theme: prev.theme,
-        colorTheme: prev.colorTheme,
-      }));
-      pushToast({
-        kind: 'info',
-        title: 'All study data cleared',
-      });
+      pendingClearStorageRef.current = true;
+      clearAllStudySprintStorage();
+
+      for (const timerId of toastTimersRef.current.values()) {
+        window.clearTimeout(timerId);
+      }
+      toastTimersRef.current.clear();
+
+      lastChimedEndRef.current = null;
+      setUserName(null);
+      setSubjectPrefs([]);
+      setData(createEmptyData('light', DEFAULT_COLOR_THEME));
+      setTimerState(createIdleTimerRuntime('', DEFAULT_TIMER_CONFIG));
+      setActiveTab('dashboard');
+      setPrefillLogSubject(undefined);
+      setEditingSession(null);
+      setWelcomeOpen(true);
+      setToasts([
+        {
+          id: makeId('toast'),
+          kind: 'info',
+          title: 'All data and preferences cleared',
+          subtitle: 'StudySprint has been reset to first-time setup.',
+          durationMs: DEFAULT_TOAST_DURATION_MS,
+        },
+      ]);
     }
     setConfirmModal(null);
   };
@@ -813,6 +1149,7 @@ export default function App() {
           {activeTab === 'log' ? (
             <LogTab
               todayKey={todayKey}
+              activeSubjects={activeSubjects}
               availableSubjects={availableSubjects}
               prefillSubject={prefillLogSubject}
               onAddSession={handleAddSession}
@@ -836,6 +1173,7 @@ export default function App() {
             <HistoryTab
               todayKey={todayKey}
               sessions={data.sessions}
+              activeSubjects={activeSubjects}
               availableSubjects={availableSubjects}
               onEditSession={(session) => setEditingSession(session)}
               onDeleteSession={handleDeleteSession}
@@ -858,13 +1196,24 @@ export default function App() {
               fullBackupData={data}
               userName={userName}
               onUpdateUserName={handleUpdateUserName}
+              subjectPrefs={subjectPrefs}
+              onAddSubject={handleAddSubject}
+              onRenameSubject={handleRenameSubject}
+              onArchiveSubject={handleArchiveSubject}
+              onUnarchiveSubject={handleUnarchiveSubject}
               theme={effectiveTheme}
               colorTheme={data.colorTheme}
               onToggleTheme={handleToggleTheme}
               onSelectColorTheme={handleSelectColorTheme}
               onImportBackup={(imported) => {
+                pendingClearStorageRef.current = false;
                 saveThemePrefs(imported.colorTheme, imported.theme);
                 setData(imported);
+                ensureSubjectsRegistered([
+                  ...imported.sessions.map((s) => s.subject),
+                  ...imported.exams.map((e) => e.subject),
+                  ...Object.keys(imported.subjectTargets),
+                ]);
               }}
               onRequestLoadSample={() => setConfirmModal('sample')}
               onRequestClearAll={() => setConfirmModal('clear')}
@@ -873,11 +1222,13 @@ export default function App() {
         </main>
       </div>
 
-      <WelcomeNameModal
-        open={welcomeOpen}
-        onContinue={handleCompleteWelcome}
-        onSkip={handleSkipWelcome}
-      />
+      {welcomeOpen ? (
+        <WelcomeNameModal
+          open={welcomeOpen}
+          onContinue={handleCompleteWelcome}
+          onSkip={handleSkipWelcome}
+        />
+      ) : null}
 
       <EditSessionModal
         key={editingSession?.id ?? 'closed'}
@@ -892,13 +1243,15 @@ export default function App() {
         open={confirmModal !== null}
         title={
           confirmModal === 'clear'
-            ? 'Clear all study data?'
+            ? 'Clear all data and preferences?'
             : 'Load sample study data?'
         }
         description={
           confirmModal === 'clear'
-            ? 'This will permanently remove all logged sessions, exams, subject targets, and unlocked badges from this browser.'
-            : 'This will replace your current sessions, exams, and targets with fresh sample data relative to today.'
+            ? 'This will permanently remove all personal data and preferences from this browser, including your saved name, selected and archived subjects, study sessions, notes, topics, exams, weekly goals, subject targets, timer state, streaks, badges, and theme settings, then return you to the first-time setup screen.'
+            : activeSubjects.length > 0
+              ? 'This will replace your current sessions, exams, and targets with sample data adapted to your selected subjects (your name and subjects will be kept).'
+              : 'This will replace your current sessions, exams, and targets with the "Alex" demo profile and sample subjects relative to today.'
         }
         confirmLabel={confirmModal === 'clear' ? 'Clear all data' : 'Load sample data'}
         danger={confirmModal === 'clear'}

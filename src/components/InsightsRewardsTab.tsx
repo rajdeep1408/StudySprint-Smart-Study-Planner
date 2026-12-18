@@ -1,6 +1,9 @@
 import React, { useRef, useState } from 'react';
 import {
+  Archive,
+  ArchiveRestore,
   Award,
+  BookOpen,
   Check,
   Copy,
   Database,
@@ -8,28 +11,43 @@ import {
   Lock,
   Moon,
   Palette,
+  Pencil,
+  Plus,
   Printer,
   RotateCcw,
   Sun,
   Trash2,
   Upload,
   User,
+  X,
 } from 'lucide-react';
 import {
   BadgeStatus,
   ColorThemeId,
   PersistedAppData,
   StudySession,
+  SubjectPreference,
   ThemeMode,
   WeeklyRecap,
 } from '../types/study';
-import { formatRecapShareText } from '../utils/analytics';
+import { formatRecapShareText, getSubjectColor } from '../utils/analytics';
 import { formatDayAndDate, formatDuration } from '../utils/dateUtils';
 import { buildWeeklyRecapPdfBlob } from '../utils/pdfExport';
 import { sessionsToCsv, validateBackupJson } from '../utils/storage';
 import { COLOR_THEMES } from '../utils/themes';
-import { MAX_USER_NAME_LENGTH, validateUserName } from '../utils/validation';
+import {
+  MAX_SUBJECT_NAME_LENGTH,
+  MAX_USER_NAME_LENGTH,
+  SUGGESTED_SUBJECTS,
+  validateUserName,
+} from '../utils/validation';
 import { PWAInstallButton } from './PWAInstallButton';
+
+export interface SubjectActionResult {
+  ok: boolean;
+  error?: string;
+  value?: string;
+}
 
 interface InsightsRewardsTabProps {
   recap: WeeklyRecap;
@@ -38,6 +56,11 @@ interface InsightsRewardsTabProps {
   fullBackupData: PersistedAppData;
   userName: string | null;
   onUpdateUserName: (name: string | null) => void;
+  subjectPrefs: SubjectPreference[];
+  onAddSubject: (name: string) => SubjectActionResult;
+  onRenameSubject: (oldName: string, newName: string) => SubjectActionResult;
+  onArchiveSubject: (name: string) => void;
+  onUnarchiveSubject: (name: string) => void;
   theme: ThemeMode;
   colorTheme: ColorThemeId;
   onToggleTheme: () => void;
@@ -54,6 +77,11 @@ export const InsightsRewardsTab: React.FC<InsightsRewardsTabProps> = ({
   fullBackupData,
   userName,
   onUpdateUserName,
+  subjectPrefs,
+  onAddSubject,
+  onRenameSubject,
+  onArchiveSubject,
+  onUnarchiveSubject,
   theme,
   colorTheme,
   onToggleTheme,
@@ -72,6 +100,14 @@ export const InsightsRewardsTab: React.FC<InsightsRewardsTabProps> = ({
   const [nameInput, setNameInput] = useState(userName ?? '');
   const [nameError, setNameError] = useState<string | null>(null);
   const [nameFeedback, setNameFeedback] = useState<string | null>(null);
+
+  const [newSubjectInput, setNewSubjectInput] = useState('');
+  const [subjectError, setSubjectError] = useState<string | null>(null);
+  const [subjectFeedback, setSubjectFeedback] = useState<string | null>(null);
+  const [renamingSubject, setRenamingSubject] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState('');
+  const [renameError, setRenameError] = useState<string | null>(null);
+
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   React.useEffect(() => {
@@ -97,6 +133,60 @@ export const InsightsRewardsTab: React.FC<InsightsRewardsTabProps> = ({
     setNameInput('');
     onUpdateUserName(null);
     setNameFeedback('Saved name removed. Showing generic greeting.');
+  };
+
+  const activeSubjectsList = subjectPrefs.filter((s) => !s.archived);
+  const archivedSubjectsList = subjectPrefs.filter((s) => s.archived);
+  const remainingSuggested = SUGGESTED_SUBJECTS.filter(
+    (s) =>
+      !subjectPrefs.some(
+        (existing) => existing.name.toLowerCase() === s.toLowerCase()
+      )
+  );
+
+  const handleAddSubjectSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = onAddSubject(newSubjectInput);
+    if (!res.ok) {
+      setSubjectError(res.error ?? 'Could not add subject.');
+      setSubjectFeedback(null);
+      return;
+    }
+    setSubjectError(null);
+    setNewSubjectInput('');
+    setSubjectFeedback(`Added "${res.value}".`);
+  };
+
+  const handleQuickAddSuggested = (subj: string) => {
+    const res = onAddSubject(subj);
+    if (!res.ok) {
+      setSubjectError(res.error ?? 'Could not add subject.');
+      setSubjectFeedback(null);
+      return;
+    }
+    setSubjectError(null);
+    setSubjectFeedback(`Added "${res.value}".`);
+  };
+
+  const handleStartRename = (currentName: string) => {
+    setRenamingSubject(currentName);
+    setRenameValue(currentName);
+    setRenameError(null);
+    setSubjectFeedback(null);
+  };
+
+  const handleCommitRename = (oldName: string) => {
+    const res = onRenameSubject(oldName, renameValue);
+    if (!res.ok) {
+      setRenameError(res.error ?? 'Could not rename subject.');
+      return;
+    }
+    setRenameError(null);
+    setRenamingSubject(null);
+    setRenameValue('');
+    if (res.value && res.value !== oldName) {
+      setSubjectFeedback(`Renamed "${oldName}" to "${res.value}".`);
+    }
   };
 
   const earnedCount = badges.filter((b) => b.earned).length;
@@ -316,7 +406,7 @@ export const InsightsRewardsTab: React.FC<InsightsRewardsTabProps> = ({
               id="recap-heading"
               className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl"
             >
-              Weekly Recap
+              {userName ? `${userName}'s Weekly Recap` : 'Weekly Recap'}
             </h1>
             <p className="font-mono-num mt-0.5 text-xs text-muted">
               {recap.periodStart} to {recap.periodEnd}
@@ -388,7 +478,9 @@ export const InsightsRewardsTab: React.FC<InsightsRewardsTabProps> = ({
                   id="recap-modal-title"
                   className="font-display text-xl font-bold text-ink"
                 >
-                  StudySprint Weekly Recap
+                  {userName
+                    ? `${userName}'s StudySprint Weekly Recap`
+                    : 'StudySprint Weekly Recap'}
                 </h2>
                 <p className="font-mono-num text-xs text-muted">
                   {recap.periodStart} to {recap.periodEnd}
@@ -514,10 +606,10 @@ export const InsightsRewardsTab: React.FC<InsightsRewardsTabProps> = ({
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-soft text-accent">
                 <Database className="h-4 w-4" aria-hidden="true" />
               </span>
-              <span>Data Safety & Appearance</span>
+              <span>Settings, Subjects &amp; Data Safety</span>
             </h2>
             <p className="mt-1 text-xs text-muted">
-              All data is stored locally in your browser. Customize your greeting name, color theme, and backups anytime.
+              All data is stored locally in your browser. Customize your profile, subjects, color theme, and backups anytime.
             </p>
           </div>
         </div>
@@ -557,7 +649,7 @@ export const InsightsRewardsTab: React.FC<InsightsRewardsTabProps> = ({
                   type="submit"
                   className="min-h-[44px] shrink-0 rounded-xl bg-accent px-4 text-xs font-semibold text-on-accent transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-accent"
                 >
-                  {userName ? 'Save name' : 'Save name'}
+                  Save name
                 </button>
                 {userName ? (
                   <button
@@ -581,6 +673,246 @@ export const InsightsRewardsTab: React.FC<InsightsRewardsTabProps> = ({
               </p>
             ) : null}
           </form>
+        </div>
+
+        {/* Manage Subjects */}
+        <div
+          aria-labelledby="manage-subjects-heading"
+          className="mt-4 rounded-2xl border border-hairline bg-canvas p-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <BookOpen className="h-4 w-4 text-accent" aria-hidden="true" />
+              <h3
+                id="manage-subjects-heading"
+                className="text-xs font-bold text-ink"
+              >
+                Manage Subjects
+              </h3>
+            </div>
+            <span className="font-mono-num text-[11px] text-muted">
+              {activeSubjectsList.length} active
+              {archivedSubjectsList.length > 0
+                ? ` · ${archivedSubjectsList.length} archived`
+                : ''}
+            </span>
+          </div>
+          <p className="mt-1 text-[11px] text-muted">
+            Add, rename, or archive your subjects. Renaming updates all logged sessions, exams, and targets. Archiving preserves historical sessions while hiding the subject from active pickers.
+          </p>
+
+          {/* Add new subject */}
+          <form onSubmit={handleAddSubjectSubmit} noValidate className="mt-3 space-y-2">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <label htmlFor="settings-new-subject" className="sr-only">
+                Add new subject
+              </label>
+              <input
+                id="settings-new-subject"
+                type="text"
+                maxLength={MAX_SUBJECT_NAME_LENGTH}
+                value={newSubjectInput}
+                onChange={(e) => {
+                  setNewSubjectInput(e.target.value);
+                  if (subjectError) setSubjectError(null);
+                  if (subjectFeedback) setSubjectFeedback(null);
+                }}
+                placeholder="Add a new subject (e.g., Economics)"
+                className="min-h-[44px] w-full flex-1 rounded-xl border border-hairline bg-surface px-3.5 text-sm text-ink transition-colors placeholder:text-muted/70 focus:border-accent focus:outline-none"
+              />
+              <button
+                type="submit"
+                className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-accent px-4 text-xs font-semibold text-on-accent transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                <span>Add subject</span>
+              </button>
+            </div>
+            {subjectError ? (
+              <p role="alert" className="text-xs font-medium text-danger">
+                {subjectError}
+              </p>
+            ) : null}
+            {subjectFeedback ? (
+              <p role="status" className="text-xs font-semibold text-success">
+                {subjectFeedback}
+              </p>
+            ) : null}
+          </form>
+
+          {/* Quick-add suggested subjects */}
+          {remainingSuggested.length > 0 ? (
+            <div className="mt-3">
+              <p className="text-[11px] font-medium text-muted">
+                Quick add suggested subjects:
+              </p>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {remainingSuggested.map((subj) => (
+                  <button
+                    key={subj}
+                    type="button"
+                    onClick={() => handleQuickAddSuggested(subj)}
+                    className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-hairline bg-surface px-2.5 text-xs font-medium text-ink transition-colors hover:bg-subtle"
+                  >
+                    <Plus className="h-3 w-3 text-accent" aria-hidden="true" />
+                    <span>{subj}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          {/* Active subjects list */}
+          <div className="mt-4 space-y-2">
+            {activeSubjectsList.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-hairline bg-surface/60 px-3.5 py-3 text-xs text-muted">
+                No active subjects. Add a subject above or restore one from archived subjects.
+              </p>
+            ) : (
+              activeSubjectsList.map((subj) => {
+                const isRenaming = renamingSubject === subj.name;
+                return (
+                  <div
+                    key={subj.name}
+                    className="rounded-xl border border-hairline bg-surface px-3.5 py-2.5"
+                  >
+                    {isRenaming ? (
+                      <div className="space-y-2">
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                          <label
+                            htmlFor={`rename-${subj.name}`}
+                            className="sr-only"
+                          >
+                            Rename {subj.name}
+                          </label>
+                          <input
+                            id={`rename-${subj.name}`}
+                            type="text"
+                            autoFocus
+                            maxLength={MAX_SUBJECT_NAME_LENGTH}
+                            value={renameValue}
+                            onChange={(e) => {
+                              setRenameValue(e.target.value);
+                              if (renameError) setRenameError(null);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                handleCommitRename(subj.name);
+                              } else if (e.key === 'Escape') {
+                                setRenamingSubject(null);
+                                setRenameError(null);
+                              }
+                            }}
+                            className="min-h-[40px] w-full flex-1 rounded-xl border border-hairline bg-canvas px-3 text-sm text-ink focus:border-accent focus:outline-none"
+                          />
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleCommitRename(subj.name)}
+                              className="inline-flex min-h-[40px] items-center gap-1 rounded-xl bg-accent px-3 text-xs font-semibold text-on-accent hover:bg-accent-hover"
+                            >
+                              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>Save</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRenamingSubject(null);
+                                setRenameError(null);
+                              }}
+                              className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-hairline bg-canvas px-3 text-xs font-semibold text-ink hover:bg-subtle"
+                            >
+                              <X className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>Cancel</span>
+                            </button>
+                          </div>
+                        </div>
+                        {renameError ? (
+                          <p role="alert" className="text-xs font-medium text-danger">
+                            {renameError}
+                          </p>
+                        ) : null}
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <span
+                            aria-hidden="true"
+                            className="inline-block h-2.5 w-2.5 shrink-0 rounded-xs"
+                            style={{ backgroundColor: getSubjectColor(subj.name) }}
+                          />
+                          <span className="truncate text-sm font-semibold text-ink">
+                            {subj.name}
+                          </span>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleStartRename(subj.name)}
+                            aria-label={`Rename ${subj.name}`}
+                            className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-hairline bg-canvas px-2.5 text-xs font-semibold text-ink transition-colors hover:bg-subtle"
+                          >
+                            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Rename</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSubjectError(null);
+                              onArchiveSubject(subj.name);
+                              setSubjectFeedback(
+                                `Archived "${subj.name}". Past sessions remain in History.`
+                              );
+                            }}
+                            aria-label={`Archive ${subj.name}`}
+                            className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-hairline bg-canvas px-2.5 text-xs font-semibold text-muted transition-colors hover:bg-subtle hover:text-ink"
+                          >
+                            <Archive className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Archive</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {/* Archived subjects list */}
+          {archivedSubjectsList.length > 0 ? (
+            <div className="mt-4 border-t border-hairline pt-3">
+              <p className="text-[11px] font-semibold text-muted">
+                Archived Subjects (hidden from active pickers &amp; alerts)
+              </p>
+              <div className="mt-2 space-y-1.5">
+                {archivedSubjectsList.map((subj) => (
+                  <div
+                    key={subj.name}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-hairline bg-surface/60 px-3.5 py-2"
+                  >
+                    <span className="text-xs font-semibold text-muted">
+                      {subj.name}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSubjectError(null);
+                        onUnarchiveSubject(subj.name);
+                        setSubjectFeedback(`Restored "${subj.name}" to active subjects.`);
+                      }}
+                      aria-label={`Restore ${subj.name}`}
+                      className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-hairline bg-canvas px-2.5 text-xs font-semibold text-accent transition-colors hover:bg-subtle"
+                    >
+                      <ArchiveRestore className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Restore</span>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
         </div>
 
         {/* Compact Color Theme Swatch Picker */}

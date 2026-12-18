@@ -23,7 +23,7 @@ import {
   offsetLocalDateKey,
   parseLocalDateKey,
 } from './dateUtils';
-import { DEFAULT_SUBJECTS } from './validation';
+import { SUGGESTED_SUBJECTS } from './validation';
 
 const SUBJECT_PALETTE = [
   'var(--chart-1)',
@@ -38,7 +38,7 @@ const SUBJECT_PALETTE = [
 
 export function getSubjectColor(subject: string): string {
   const clean = subject.trim().toLowerCase();
-  const knownIndex = DEFAULT_SUBJECTS.findIndex((s) => s.toLowerCase() === clean);
+  const knownIndex = SUGGESTED_SUBJECTS.findIndex((s) => s.toLowerCase() === clean);
   if (knownIndex >= 0) {
     return SUBJECT_PALETTE[knownIndex % SUBJECT_PALETTE.length];
   }
@@ -133,16 +133,19 @@ export function getSubjectBreakdownLast7Days(
 
 /**
  * Finds the Weakest Subject = lowest average recorded confidence across all sessions.
+ * Excludes archived subjects when archivedSubjectKeys is provided.
  * Tie-breaker: least total study time, then alphabetical subject name.
  */
 export function getWeakestSubject(
-  sessions: StudySession[]
+  sessions: StudySession[],
+  archivedSubjectKeys?: Set<string>
 ): WeakestSubjectInfo | null {
   if (sessions.length === 0) return null;
 
   const map = new Map<
     string,
     {
+      subject: string;
       confidenceSum: number;
       lowestConfidence: number;
       count: number;
@@ -151,8 +154,12 @@ export function getWeakestSubject(
   >();
 
   for (const s of sessions) {
-    const key = s.subject.trim();
+    const clean = s.subject.trim();
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (archivedSubjectKeys?.has(key)) continue;
     const entry = map.get(key) ?? {
+      subject: clean,
       confidenceSum: 0,
       lowestConfidence: s.confidence,
       count: 0,
@@ -166,9 +173,9 @@ export function getWeakestSubject(
   }
 
   const summaries: WeakestSubjectInfo[] = [];
-  for (const [subject, stats] of map.entries()) {
+  for (const stats of map.values()) {
     summaries.push({
-      subject,
+      subject: stats.subject,
       avgConfidence: stats.confidenceSum / stats.count,
       lowestConfidence: stats.lowestConfidence,
       totalMinutes: stats.totalMinutes,
@@ -196,19 +203,24 @@ export function getWeakestSubject(
  */
 export function getInactivityAlerts(
   sessions: StudySession[],
-  todayKey: string
+  todayKey: string,
+  archivedSubjectKeys?: Set<string>
 ): InactivityAlert[] {
-  const latestBySubject = new Map<string, string>();
+  const latestBySubject = new Map<string, { subject: string; lastDate: string }>();
   for (const s of sessions) {
     if (s.date > todayKey) continue;
-    const prev = latestBySubject.get(s.subject);
-    if (!prev || s.date > prev) {
-      latestBySubject.set(s.subject, s.date);
+    const clean = s.subject.trim();
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (archivedSubjectKeys?.has(key)) continue;
+    const prev = latestBySubject.get(key);
+    if (!prev || s.date > prev.lastDate) {
+      latestBySubject.set(key, { subject: clean, lastDate: s.date });
     }
   }
 
   const alerts: InactivityAlert[] = [];
-  for (const [subject, lastDate] of latestBySubject.entries()) {
+  for (const { subject, lastDate } of latestBySubject.values()) {
     const days = diffDaysLocal(lastDate, todayKey);
     if (days >= 3) {
       alerts.push({
@@ -443,7 +455,8 @@ export function computeBadges(
 export function computeWeeklyRecap(
   sessions: StudySession[],
   weeklyGoalHours: number,
-  todayKey: string
+  todayKey: string,
+  archivedSubjectKeys?: Set<string>
 ): WeeklyRecap {
   const periodStart = offsetLocalDateKey(todayKey, -6);
   const prevEnd = offsetLocalDateKey(todayKey, -7);
@@ -480,10 +493,12 @@ export function computeWeeklyRecap(
     }
   }
 
-  // Neglected subject: check inactivity across all studied subjects first,
-  // or lowest studied subject this week.
-  const allSubjects = Array.from(new Set(sessions.map((s) => s.subject)));
-  const inactivity = getInactivityAlerts(sessions, todayKey);
+  // Neglected subject: check inactivity across active studied subjects first,
+  // or lowest studied active subject this week.
+  const allSubjects = Array.from(new Set(sessions.map((s) => s.subject))).filter(
+    (subj) => !archivedSubjectKeys?.has(subj.trim().toLowerCase())
+  );
+  const inactivity = getInactivityAlerts(sessions, todayKey, archivedSubjectKeys);
   let neglectedSubject: string | null = null;
   let neglectedReason = 'All active subjects studied recently';
 
@@ -627,18 +642,28 @@ export function computeStudySuggestions(
   sessions: StudySession[],
   exams: ExamItem[],
   subjectTargets: SubjectTargets,
-  todayKey: string
+  todayKey: string,
+  activeSubjects: string[] = [],
+  archivedSubjectKeys?: Set<string>
 ): StudySuggestion[] {
-  const subjectSet = new Set<string>();
-  for (const s of sessions) subjectSet.add(s.subject);
+  const subjectByKey = new Map<string, string>();
+  const addIfNotArchived = (subj: string) => {
+    const clean = subj.trim();
+    if (!clean) return;
+    const key = clean.toLowerCase();
+    if (archivedSubjectKeys?.has(key)) return;
+    if (!subjectByKey.has(key)) {
+      subjectByKey.set(key, clean);
+    }
+  };
+
+  for (const subj of activeSubjects) addIfNotArchived(subj);
+  for (const s of sessions) addIfNotArchived(s.subject);
   for (const e of exams) {
-    if (e.date >= todayKey) subjectSet.add(e.subject);
+    if (e.date >= todayKey) addIfNotArchived(e.subject);
   }
   for (const subj of Object.keys(subjectTargets)) {
-    subjectSet.add(subj);
-  }
-  if (subjectSet.size === 0) {
-    for (const def of DEFAULT_SUBJECTS.slice(0, 3)) subjectSet.add(def);
+    addIfNotArchived(subj);
   }
 
   const statsBySubject = new Map<
@@ -647,7 +672,9 @@ export function computeStudySuggestions(
   >();
   for (const s of sessions) {
     if (s.date > todayKey) continue;
-    const prev = statsBySubject.get(s.subject) ?? {
+    const key = s.subject.trim().toLowerCase();
+    if (!key) continue;
+    const prev = statsBySubject.get(key) ?? {
       confSum: 0,
       count: 0,
       lastDate: null,
@@ -657,26 +684,28 @@ export function computeStudySuggestions(
     if (!prev.lastDate || s.date > prev.lastDate) {
       prev.lastDate = s.date;
     }
-    statsBySubject.set(s.subject, prev);
+    statsBySubject.set(key, prev);
   }
 
   const nearestExamBySubject = new Map<string, number>();
   for (const exam of exams) {
     if (exam.date < todayKey) continue;
+    const key = exam.subject.trim().toLowerCase();
+    if (!key) continue;
     const daysLeft = diffDaysLocal(todayKey, exam.date);
-    const prev = nearestExamBySubject.get(exam.subject);
+    const prev = nearestExamBySubject.get(key);
     if (prev === undefined || daysLeft < prev) {
-      nearestExamBySubject.set(exam.subject, daysLeft);
+      nearestExamBySubject.set(key, daysLeft);
     }
   }
 
   const suggestions: StudySuggestion[] = [];
-  for (const subject of subjectSet) {
-    const stat = statsBySubject.get(subject);
+  for (const [key, subject] of subjectByKey.entries()) {
+    const stat = statsBySubject.get(key);
     const avgConfidence = stat ? stat.confSum / stat.count : null;
     const daysSinceLast =
       stat && stat.lastDate ? diffDaysLocal(stat.lastDate, todayKey) : null;
-    const daysUntilExam = nearestExamBySubject.get(subject) ?? null;
+    const daysUntilExam = nearestExamBySubject.get(key) ?? null;
 
     const confidenceScore = avgConfidence !== null ? (6 - avgConfidence) * 2.5 : 7;
     const inactivityScore =
@@ -742,10 +771,8 @@ export function computeSubjectTargetProgress(
   const recent = getSessionsInWindow(sessions, todayKey, 7);
   const minsBySubject = new Map<string, number>();
   for (const s of recent) {
-    minsBySubject.set(
-      s.subject,
-      (minsBySubject.get(s.subject) ?? 0) + s.durationMinutes
-    );
+    const key = s.subject.trim().toLowerCase();
+    minsBySubject.set(key, (minsBySubject.get(key) ?? 0) + s.durationMinutes);
   }
 
   const daysLeft = getDaysLeftInCalendarWeek(todayKey);
@@ -755,7 +782,7 @@ export function computeSubjectTargetProgress(
   for (const [subject, targetHours] of Object.entries(subjectTargets)) {
     if (!Number.isFinite(targetHours) || targetHours <= 0) continue;
     const targetMinutes = targetHours * 60;
-    const loggedMinutes = minsBySubject.get(subject) ?? 0;
+    const loggedMinutes = minsBySubject.get(subject.trim().toLowerCase()) ?? 0;
     const percent = Math.min(
       100,
       Math.round((loggedMinutes / targetMinutes) * 100)
@@ -783,27 +810,33 @@ export function getExtraAlerts(
   sessions: StudySession[],
   exams: ExamItem[],
   subjectTargets: SubjectTargets,
-  todayKey: string
+  todayKey: string,
+  archivedSubjectKeys?: Set<string>
 ): ExtraAlert[] {
   const alerts: ExtraAlert[] = [];
   const breakdown7d = getSubjectBreakdownLast7Days(sessions, todayKey);
-  const mins7dMap = new Map(breakdown7d.map((b) => [b.subject, b.minutes]));
+  const mins7dMap = new Map(
+    breakdown7d.map((b) => [b.subject.trim().toLowerCase(), b.minutes])
+  );
 
-  // All-time average confidence per subject
+  // All-time average confidence per subject (case-insensitive)
   const confMap = new Map<string, { sum: number; count: number }>();
   for (const s of sessions) {
-    const curr = confMap.get(s.subject) ?? { sum: 0, count: 0 };
+    const key = s.subject.trim().toLowerCase();
+    const curr = confMap.get(key) ?? { sum: 0, count: 0 };
     curr.sum += s.confidence;
     curr.count += 1;
-    confMap.set(s.subject, curr);
+    confMap.set(key, curr);
   }
 
   for (const exam of exams) {
     if (exam.date < todayKey) continue;
+    const examKey = exam.subject.trim().toLowerCase();
+    if (archivedSubjectKeys?.has(examKey)) continue;
     const daysLeft = diffDaysLocal(todayKey, exam.date);
     if (daysLeft <= 7) {
-      const recentMins = mins7dMap.get(exam.subject) ?? 0;
-      const confEntry = confMap.get(exam.subject);
+      const recentMins = mins7dMap.get(examKey) ?? 0;
+      const confEntry = confMap.get(examKey);
       const avgConf = confEntry ? confEntry.sum / confEntry.count : null;
       if (recentMins < 120 || (avgConf !== null && avgConf < 3.0)) {
         const issues: string[] = [];
@@ -831,6 +864,7 @@ export function getExtraAlerts(
     todayKey
   );
   for (const tp of targetProgress) {
+    if (archivedSubjectKeys?.has(tp.subject.trim().toLowerCase())) continue;
     if (tp.isBehind) {
       const remaining = Math.max(0, Math.round(tp.targetHours * 60 - tp.loggedMinutes));
       alerts.push({

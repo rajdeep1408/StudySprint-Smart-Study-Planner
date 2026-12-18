@@ -21,7 +21,6 @@ import {
   formatShortDate,
 } from '../utils/dateUtils';
 import {
-  DEFAULT_SUBJECTS,
   normalizeSubject,
   validateExamInput,
   validateHistoryDateRange,
@@ -31,6 +30,7 @@ import {
 interface HistoryTabProps {
   todayKey: string;
   sessions: StudySession[];
+  activeSubjects: string[];
   availableSubjects: string[];
   onEditSession: (session: StudySession) => void;
   onDeleteSession: (id: string) => void;
@@ -47,6 +47,7 @@ interface HistoryTabProps {
 export const HistoryTab: React.FC<HistoryTabProps> = ({
   todayKey,
   sessions,
+  activeSubjects,
   availableSubjects,
   onEditSession,
   onDeleteSession,
@@ -66,22 +67,63 @@ export const HistoryTab: React.FC<HistoryTabProps> = ({
 
   // Exam form state
   const [editingExamId, setEditingExamId] = useState<string | null>(null);
-  const [examSubject, setExamSubject] = useState<string>('Science');
+  const [examSubject, setExamSubject] = useState<string>(
+    () => activeSubjects[0] ?? ''
+  );
   const [examTitle, setExamTitle] = useState<string>('');
   const [examDate, setExamDate] = useState<string>(todayKey);
   const [examErrors, setExamErrors] = useState<Record<string, string>>({});
 
   // Subject target form state
-  const [targetSubject, setTargetSubject] = useState<string>('Science');
+  const [targetSubject, setTargetSubject] = useState<string>(
+    () => activeSubjects[0] ?? ''
+  );
   const [targetHoursInput, setTargetHoursInput] = useState<string>('3');
   const [targetError, setTargetError] = useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (
+      !editingExamId &&
+      activeSubjects.length > 0 &&
+      (!examSubject ||
+        !activeSubjects.some(
+          (s) => s.toLowerCase() === examSubject.toLowerCase()
+        ))
+    ) {
+      setExamSubject(activeSubjects[0]);
+    }
+  }, [activeSubjects, editingExamId, examSubject]);
+
+  React.useEffect(() => {
+    if (
+      activeSubjects.length > 0 &&
+      (!targetSubject ||
+        !activeSubjects.some(
+          (s) => s.toLowerCase() === targetSubject.toLowerCase()
+        ))
+    ) {
+      setTargetSubject(activeSubjects[0]);
+    }
+  }, [activeSubjects, targetSubject]);
 
   const dateRangeError = validateHistoryDateRange(fromDate, toDate, todayKey);
 
   const filterSubjects = useMemo(() => {
-    const set = new Set(sessions.map((s) => s.subject));
-    return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [sessions]);
+    const byKey = new Map<string, string>();
+    for (const s of activeSubjects) {
+      const clean = s.trim();
+      if (clean && !byKey.has(clean.toLowerCase())) {
+        byKey.set(clean.toLowerCase(), clean);
+      }
+    }
+    for (const sess of sessions) {
+      const clean = sess.subject.trim();
+      if (clean && !byKey.has(clean.toLowerCase())) {
+        byKey.set(clean.toLowerCase(), clean);
+      }
+    }
+    return Array.from(byKey.values()).sort((a, b) => a.localeCompare(b));
+  }, [sessions, activeSubjects]);
 
   const sortedAndFiltered = useMemo(() => {
     const sorted = [...sessions].sort((a, b) => {
@@ -92,8 +134,12 @@ export const HistoryTab: React.FC<HistoryTabProps> = ({
     if (dateRangeError) return [];
 
     const query = searchQuery.trim().toLowerCase();
+    const filterKey = subjectFilter.trim().toLowerCase();
     return sorted.filter((s) => {
-      if (subjectFilter !== 'ALL' && s.subject !== subjectFilter) {
+      if (
+        subjectFilter !== 'ALL' &&
+        s.subject.trim().toLowerCase() !== filterKey
+      ) {
         return false;
       }
       if (fromDate && s.date < fromDate) {
@@ -123,16 +169,15 @@ export const HistoryTab: React.FC<HistoryTabProps> = ({
     setSearchQuery('');
   };
 
-  const subjectOptions = Array.from(
-    new Set([...availableSubjects, ...DEFAULT_SUBJECTS])
-  );
+  const subjectOptions = activeSubjects;
+  const normalizationPool = availableSubjects;
 
   const handleExamSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const res = validateExamInput(
       { subject: examSubject, title: examTitle, date: examDate },
       todayKey,
-      subjectOptions
+      normalizationPool
     );
     if (!res.valid || !res.parsed) {
       setExamErrors(res.errors);
@@ -159,7 +204,7 @@ export const HistoryTab: React.FC<HistoryTabProps> = ({
 
   const handleTargetSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanSubj = normalizeSubject(targetSubject, subjectOptions);
+    const cleanSubj = normalizeSubject(targetSubject, normalizationPool);
     if (!cleanSubj) {
       setTargetError('Please enter a subject.');
       return;

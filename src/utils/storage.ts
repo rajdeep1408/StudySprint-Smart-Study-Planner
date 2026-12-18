@@ -4,6 +4,7 @@ import {
   ExamItem,
   PersistedAppData,
   StudySession,
+  SubjectPreference,
   SubjectTargets,
   ThemeMode,
   TimerChannelState,
@@ -13,7 +14,12 @@ import {
 import { computeBadges } from './analytics';
 import { offsetLocalDateKey, parseLocalDateKey } from './dateUtils';
 import { DEFAULT_COLOR_THEME, isValidColorTheme } from './themes';
-import { normalizeSubject, validateUserName } from './validation';
+import {
+  DEMO_SUBJECTS,
+  MAX_SUBJECT_NAME_LENGTH,
+  normalizeSubject,
+  validateUserName,
+} from './validation';
 
 const STORAGE_KEYS = {
   APP_DATA: 'studysprint_app_data_v1',
@@ -21,6 +27,7 @@ const STORAGE_KEYS = {
   THEME_PREFS: 'studysprint_theme_prefs_v1',
   USER_NAME: 'studysprint_user_name_v1',
   WELCOME_SEEN: 'studysprint_welcome_seen_v1',
+  USER_SUBJECTS: 'studysprint_subjects_v1',
 };
 
 export const DEFAULT_TIMER_CONFIG: TimerConfig = {
@@ -29,148 +36,302 @@ export const DEFAULT_TIMER_CONFIG: TimerConfig = {
   soundEnabled: false,
 };
 
+const SAMPLE_TOPIC_LIBRARY: Record<
+  string,
+  { topics: string[]; notes: string[]; examTitle: string }
+> = {
+  mathematics: {
+    topics: [
+      'Integration by Parts',
+      'Differential Equations',
+      'Chain Rule & Implicit Differentiation',
+    ],
+    notes: [
+      'Completed practice problem set #4 with fewer hints.',
+      'Worked through separable equations and boundary values.',
+      'Reviewed nested derivative steps and error checks.',
+    ],
+    examTitle: 'Calculus Midterm',
+  },
+  physics: {
+    topics: [
+      'Newtonian Mechanics & Torque',
+      'Electromagnetic Induction',
+      'Harmonic Oscillations',
+    ],
+    notes: [
+      'Solved free-body equilibrium problems and rotational inertia.',
+      'Derived Faraday flux examples and Lenz direction rules.',
+      'Need to review phase shift formulas and wave energy.',
+    ],
+    examTitle: 'Mechanics & Electromagnetism Quiz',
+  },
+  chemistry: {
+    topics: [
+      'Chemical Equilibrium & Le Chatelier',
+      'Thermodynamics & Gibbs Free Energy',
+      'Acid-Base Titration Curves',
+    ],
+    notes: [
+      'Need to revisit Kp/Kc conversions and buffer calculations.',
+      'Completed enthalpy and entropy sign-convention drills.',
+      'Balanced redox half-reactions in acidic solution.',
+    ],
+    examTitle: 'Equilibrium & Thermodynamics Quiz',
+  },
+  biology: {
+    topics: [
+      'Cellular Respiration & ATP Yield',
+      'DNA Replication & Transcription',
+      'Enzyme Kinetics',
+    ],
+    notes: [
+      'Need to revisit Krebs cycle steps and electron transport chain.',
+      'Annotated operon regulation diagrams.',
+      'Reviewed competitive vs non-competitive inhibition.',
+    ],
+    examTitle: 'Cell Energetics & Genetics Quiz',
+  },
+  english: {
+    topics: [
+      'Rhetorical Analysis',
+      'Literary Devices & Tone',
+      'Argumentative Essay Structure',
+    ],
+    notes: [
+      'Outlined thesis and two body paragraphs.',
+      'Annotated chapter 5 passage for recurring motifs.',
+      'Drafted topic sentences and textual evidence links.',
+    ],
+    examTitle: 'Analytical Writing Assessment',
+  },
+  'computer science': {
+    topics: [
+      'Binary Trees & Heaps',
+      'Graph Traversal (BFS/DFS)',
+      'Recursion & Memoization',
+    ],
+    notes: [
+      'Completed today’s warm-up traversal practice.',
+      'Implemented shortest-path solver and edge tests.',
+      'Solved dynamic programming warmups with memo tables.',
+    ],
+    examTitle: 'Algorithms & Data Structures Test',
+  },
+  history: {
+    topics: [
+      'Industrial Revolution Causes',
+      '19th Century Trade Policy',
+      'Primary Source Evaluation',
+    ],
+    notes: [
+      'Reviewed primary source timeline and key treaties.',
+      'Completed chronological flashcard drill.',
+      'Compared economic shifts across regions.',
+    ],
+    examTitle: 'Modern History Source Paper',
+  },
+  geography: {
+    topics: [
+      'Plate Tectonics & Landforms',
+      'Atmospheric Circulation',
+      'Urbanization Case Studies',
+    ],
+    notes: [
+      'Mapped convergent boundary features and volcanic arcs.',
+      'Reviewed Hadley cell pressure belts and monsoons.',
+      'Summarized regional population growth indicators.',
+    ],
+    examTitle: 'Physical & Human Geography Exam',
+  },
+};
+
+function getSampleMeta(subject: string, slotIndex: number): {
+  topic: string;
+  note: string;
+  examTitle: string;
+} {
+  const known = SAMPLE_TOPIC_LIBRARY[subject.trim().toLowerCase()];
+  if (known) {
+    return {
+      topic: known.topics[slotIndex % known.topics.length],
+      note: known.notes[slotIndex % known.notes.length],
+      examTitle: known.examTitle,
+    };
+  }
+  const fallbackTopics = [
+    `${subject} Core Concepts`,
+    `${subject} Problem Solving`,
+    `${subject} Active Recall Review`,
+  ];
+  const fallbackNotes = [
+    `Worked through key ${subject} practice questions and summary notes.`,
+    `Reviewed challenging ${subject} sections and tagged follow-ups.`,
+    `Completed timed ${subject} concept check.`,
+  ];
+  return {
+    topic: fallbackTopics[slotIndex % fallbackTopics.length],
+    note: fallbackNotes[slotIndex % fallbackNotes.length],
+    examTitle: `${subject} Assessment`,
+  };
+}
+
 /**
  * Generates realistic fictional sample data with dates RELATIVE TO TODAY
- * so the Science inactivity alert (N >= 3 days) always fires on initial load.
- * Pre-marks badges already earned by sample data as "seen" so no confetti triggers on first visit.
+ * so analytics, charts, 7-day streaks, badges, inactivity alerts (N >= 3 days),
+ * exam alerts, and revision recommendations all populate cleanly.
+ * Adapts to selectedSubjects when provided, or uses DEMO_SUBJECTS by default.
  */
 export function createSampleData(
   todayKey: string,
   preserveTheme: ThemeMode = 'light',
-  preserveColorTheme: ColorThemeId = DEFAULT_COLOR_THEME
+  preserveColorTheme: ColorThemeId = DEFAULT_COLOR_THEME,
+  selectedSubjects?: string[]
 ): PersistedAppData {
+  const pool =
+    selectedSubjects && selectedSubjects.length > 0
+      ? selectedSubjects
+      : DEMO_SUBJECTS;
+  const pick = (idx: number) => pool[idx % pool.length];
+
+  // Ensure slot 2 is a distinct subject from today's/recent slots when >= 3 subjects exist,
+  // so its -5 day inactivity alert reliably triggers.
+  const sPrimary = pick(4 % pool.length); // Computer Science in DEMO_SUBJECTS
+  const sMath = pick(0); // Mathematics
+  const sInactive = pick(2); // Chemistry in DEMO_SUBJECTS (last studied 5 days ago)
+  const sFourth = pick(3); // English in DEMO_SUBJECTS
+  const sPhysics = pick(1); // Physics in DEMO_SUBJECTS
+
   const baseNow = Date.now();
   const sampleSessions: StudySession[] = [
-    // Today's session (offset 0) + Last 7 days [today-6 .. today-1] — Science intentionally last studied 5 days ago
     {
       id: 'sample-0',
       date: offsetLocalDateKey(todayKey, 0),
-      subject: 'Computer Science',
+      subject: sPrimary,
       durationMinutes: 45,
       confidence: 5,
-      topic: 'Binary Trees & Heaps',
-      note: 'Completed today’s warm-up traversal practice.',
+      topic: getSampleMeta(sPrimary, 0).topic,
+      note: getSampleMeta(sPrimary, 0).note,
       createdAt: baseNow,
     },
     {
       id: 'sample-1',
       date: offsetLocalDateKey(todayKey, -1),
-      subject: 'Mathematics',
+      subject: sMath,
       durationMinutes: 90,
       confidence: 4,
-      topic: 'Integration by Parts',
-      note: 'Completed practice problem set #4 with fewer hints.',
+      topic: getSampleMeta(sMath, 0).topic,
+      note: getSampleMeta(sMath, 0).note,
       createdAt: baseNow - 1 * 60_000,
     },
     {
       id: 'sample-2',
       date: offsetLocalDateKey(todayKey, -1),
-      subject: 'English',
+      subject: sFourth,
       durationMinutes: 45,
       confidence: 4,
-      topic: 'Rhetorical Analysis',
-      note: 'Outlined thesis and two body paragraphs.',
+      topic: getSampleMeta(sFourth, 0).topic,
+      note: getSampleMeta(sFourth, 0).note,
       createdAt: baseNow - 2 * 60_000,
     },
     {
       id: 'sample-3',
       date: offsetLocalDateKey(todayKey, -2),
-      subject: 'Computer Science',
+      subject: sPrimary,
       durationMinutes: 105,
       confidence: 5,
-      topic: 'Graph Traversal (BFS/DFS)',
-      note: 'Implemented shortest-path solver and edge tests.',
+      topic: getSampleMeta(sPrimary, 1).topic,
+      note: getSampleMeta(sPrimary, 1).note,
       createdAt: baseNow - 3 * 60_000,
     },
     {
       id: 'sample-4',
       date: offsetLocalDateKey(todayKey, -3),
-      subject: 'History',
+      subject: sPhysics,
       durationMinutes: 60,
       confidence: 3,
-      topic: 'Industrial Revolution Causes',
-      note: 'Reviewed primary source timeline.',
+      topic: getSampleMeta(sPhysics, 0).topic,
+      note: getSampleMeta(sPhysics, 0).note,
       createdAt: baseNow - 4 * 60_000,
     },
     {
       id: 'sample-5',
       date: offsetLocalDateKey(todayKey, -4),
-      subject: 'Mathematics',
+      subject: sMath,
       durationMinutes: 75,
       confidence: 3,
-      topic: 'Differential Equations',
-      note: 'Worked through separable equations.',
+      topic: getSampleMeta(sMath, 1).topic,
+      note: getSampleMeta(sMath, 1).note,
       createdAt: baseNow - 5 * 60_000,
     },
     {
       id: 'sample-6',
       date: offsetLocalDateKey(todayKey, -5),
-      subject: 'Science',
+      subject: sInactive,
       durationMinutes: 60,
       confidence: 2,
-      topic: 'Cellular Respiration',
-      note: 'Need to revisit Krebs cycle steps and ATP yield.',
+      topic: getSampleMeta(sInactive, 0).topic,
+      note: getSampleMeta(sInactive, 0).note,
       createdAt: baseNow - 6 * 60_000,
     },
     {
       id: 'sample-7',
       date: offsetLocalDateKey(todayKey, -6),
-      subject: 'English',
+      subject: sFourth,
       durationMinutes: 75,
       confidence: 4,
-      topic: 'Literary Devices',
-      note: 'Annotated chapter 5 passage.',
+      topic: getSampleMeta(sFourth, 1).topic,
+      note: getSampleMeta(sFourth, 1).note,
       createdAt: baseNow - 7 * 60_000,
     },
-    // Previous week [today-13 .. today-7] for Weekly Recap comparisons & Confidence Climber demo
     {
       id: 'sample-8',
       date: offsetLocalDateKey(todayKey, -8),
-      subject: 'Mathematics',
+      subject: sMath,
       durationMinutes: 80,
       confidence: 2,
-      topic: 'Chain Rule & Implicit Differentiation',
-      note: 'Struggled with nested trig derivatives initially.',
+      topic: getSampleMeta(sMath, 2).topic,
+      note: getSampleMeta(sMath, 2).note,
       createdAt: baseNow - 8 * 60_000,
     },
     {
       id: 'sample-9',
       date: offsetLocalDateKey(todayKey, -9),
-      subject: 'Computer Science',
+      subject: sPrimary,
       durationMinutes: 90,
       confidence: 4,
-      topic: 'Recursion & Memoization',
-      note: 'Solved dynamic programming warmups.',
+      topic: getSampleMeta(sPrimary, 2).topic,
+      note: getSampleMeta(sPrimary, 2).note,
       createdAt: baseNow - 9 * 60_000,
     },
     {
       id: 'sample-10',
       date: offsetLocalDateKey(todayKey, -10),
-      subject: 'History',
+      subject: sPhysics,
       durationMinutes: 50,
       confidence: 3,
-      topic: '19th Century Trade Policy',
-      note: 'Flashcard drill.',
+      topic: getSampleMeta(sPhysics, 1).topic,
+      note: getSampleMeta(sPhysics, 1).note,
       createdAt: baseNow - 10 * 60_000,
     },
     {
       id: 'sample-11',
       date: offsetLocalDateKey(todayKey, -11),
-      subject: 'Science',
+      subject: sInactive,
       durationMinutes: 55,
       confidence: 2,
-      topic: 'Enzymes & Activation Energy',
-      note: 'Lab pre-read and diagrams.',
+      topic: getSampleMeta(sInactive, 1).topic,
+      note: getSampleMeta(sInactive, 1).note,
       createdAt: baseNow - 11 * 60_000,
     },
     {
       id: 'sample-12',
       date: offsetLocalDateKey(todayKey, -12),
-      subject: 'English',
+      subject: sFourth,
       durationMinutes: 60,
       confidence: 3,
-      topic: 'Essay Structure',
-      note: 'Drafted topic sentences.',
+      topic: getSampleMeta(sFourth, 2).topic,
+      note: getSampleMeta(sFourth, 2).note,
       createdAt: baseNow - 12 * 60_000,
     },
   ];
@@ -179,24 +340,23 @@ export function createSampleData(
   const sampleExams: ExamItem[] = [
     {
       id: 'exam-sample-1',
-      subject: 'Science',
-      title: 'Biochemistry & Cell Energetics Quiz',
+      subject: sInactive,
+      title: getSampleMeta(sInactive, 0).examTitle,
       date: offsetLocalDateKey(todayKey, 4),
     },
     {
       id: 'exam-sample-2',
-      subject: 'Mathematics',
-      title: 'Calculus Midterm',
+      subject: sMath,
+      title: getSampleMeta(sMath, 0).examTitle,
       date: offsetLocalDateKey(todayKey, 11),
     },
   ];
 
-  const sampleTargets: SubjectTargets = {
-    Mathematics: 4,
-    Science: 3,
-    English: 2.5,
-    'Computer Science': 3,
-  };
+  const sampleTargets: SubjectTargets = {};
+  sampleTargets[sMath] = 4;
+  sampleTargets[sInactive] = 3;
+  sampleTargets[sPhysics] = 2.5;
+  sampleTargets[sPrimary] = 3;
 
   // Pre-mark any badges already earned by the sample set so no confetti fires on first load
   const initialBadges = computeBadges(sampleSessions, weeklyGoalHours, todayKey);
@@ -656,12 +816,115 @@ export function saveUserName(name: string | null): void {
   }
 }
 
+export function createIdleTimerRuntime(
+  defaultSubject = '',
+  config: TimerConfig = DEFAULT_TIMER_CONFIG
+): TimerRuntimeState {
+  return {
+    mode: 'focus',
+    subject: defaultSubject,
+    completedFocusMinutes: null,
+    focus: createIdleChannel(config.focusMinutes),
+    break: createIdleChannel(config.breakMinutes),
+  };
+}
+
+export function clearAllStudySprintStorage(): void {
+  for (const key of Object.values(STORAGE_KEYS)) {
+    safeRemoveItem(key);
+  }
+}
+
 export function hasSeenWelcome(): boolean {
-  return safeGetItem(STORAGE_KEYS.WELCOME_SEEN) === '1' || loadUserName() !== null;
+  return (
+    safeGetItem(STORAGE_KEYS.WELCOME_SEEN) === '1' ||
+    loadUserName() !== null ||
+    (loadSubjectPreferences()?.length ?? 0) > 0
+  );
 }
 
 export function markWelcomeSeen(): void {
   safeSetItem(STORAGE_KEYS.WELCOME_SEEN, '1');
+}
+
+function sanitizeSubjectList(raw: unknown): SubjectPreference[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const result: SubjectPreference[] = [];
+
+  for (const item of raw) {
+    let rawName = '';
+    let archived = false;
+    if (typeof item === 'string') {
+      rawName = item;
+    } else if (item && typeof item === 'object') {
+      const obj = item as Record<string, unknown>;
+      rawName = typeof obj.name === 'string' ? obj.name : '';
+      archived = Boolean(obj.archived);
+    }
+    const clean = rawName.trim().replace(/\s+/g, ' ');
+    if (!clean || clean.length > MAX_SUBJECT_NAME_LENGTH) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push({ name: clean, archived });
+  }
+  return result;
+}
+
+export function loadSubjectPreferences(): SubjectPreference[] | null {
+  const raw = safeGetItem(STORAGE_KEYS.USER_SUBJECTS);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return null;
+    return sanitizeSubjectList(parsed);
+  } catch {
+    return null;
+  }
+}
+
+export function saveSubjectPreferences(subjects: SubjectPreference[]): void {
+  try {
+    const sanitized = sanitizeSubjectList(subjects);
+    safeSetItem(STORAGE_KEYS.USER_SUBJECTS, JSON.stringify(sanitized));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+/**
+ * Backward-compatible migration for existing users who already have study sessions,
+ * exams, or targets saved in localStorage before subject preferences were introduced.
+ */
+export function migrateExistingSubjects(
+  appData: PersistedAppData
+): SubjectPreference[] | null {
+  const existing = loadSubjectPreferences();
+  if (existing !== null) return existing;
+
+  const seen = new Set<string>();
+  const discovered: SubjectPreference[] = [];
+  const collect = (rawName: string) => {
+    const clean = rawName.trim().replace(/\s+/g, ' ');
+    if (!clean || clean.length > MAX_SUBJECT_NAME_LENGTH) return;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    discovered.push({ name: clean, archived: false });
+  };
+
+  for (const s of appData.sessions) collect(s.subject);
+  for (const e of appData.exams) collect(e.subject);
+  for (const subj of Object.keys(appData.subjectTargets)) collect(subj);
+
+  if (discovered.length > 0) {
+    saveSubjectPreferences(discovered);
+    markWelcomeSeen();
+    return discovered;
+  }
+
+  return null;
 }
 
 /**
