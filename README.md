@@ -23,6 +23,16 @@
 
 ## Bonus Features & Calculation Rules
 
+### Personalized Subject Management
+
+- First-time onboarding with an optional student name.
+- Select at least three unique subjects during initial setup.
+- Add custom subjects instead of relying on fixed default subjects.
+- Manage, rename and archive subjects while preserving study history.
+- Selected subjects integrate with session logging, analytics, filters and revision recommendations.
+- Fictional sample data uses Alex as the default demo name when no personal name is configured.
+- Clear All Data resets personal information, study records and onboarding preferences.
+
 ### 1. Study Streak Counter
 - **Current Streak**: Counts consecutive local calendar days backward from `today` with at least 1 logged session. If `today` has no session yet, checks `yesterday`—if `yesterday` has a session, the streak remains alive and prompts *"Study today to keep your streak!"*.
 - **Longest Streak**: Scans all unique valid session dates in ascending order and records the longest run of consecutive 1-day steps.
