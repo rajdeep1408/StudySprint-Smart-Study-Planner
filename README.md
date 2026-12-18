@@ -150,6 +150,9 @@ AI tools were used to assist development, while project decisions, feature selec
 ## Application Screenshots
 
 ### Dashboard
+
+### Personalized Onboarding
+![Personalized Onboarding](welcome.webp.png)
 ![Dashboard](dashboard.png.png)
 
 ### Session Logging & Pomodoro Timer
