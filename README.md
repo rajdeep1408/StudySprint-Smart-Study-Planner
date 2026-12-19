@@ -85,6 +85,14 @@ Badges are computed purely from `sessions` and `weeklyGoalHours` (never stored s
 - Includes 10 WCAG AA color themes (Paper default, Ocean, Forest, Sunset, Lavender, Rose, Mint, Slate, dark-only Midnight, and High Contrast) with light/dark mode support persisted in `localStorage` and applied before first paint.
 - Includes JSON Backup Export/Import (validated), CSV Export, **Clear all data** (in-app confirmation modal), **Undo delete** toast, installable PWA offline app-shell caching, and automatic midnight rollover for `"today"`.
 
+### 11. Cinematic Arrival Animation
+- Premium 1.82-second branded splash screen.
+- Theme-aware ambient glow and smooth logo reveal.
+- Cinematic crossfade with staggered dashboard entrance.
+- Instant dismissal and reduced-motion accessibility.
+- Responsive and offline-compatible.
+- Preserves existing user data and timers.
+- 
 ---
 
 ## Tools, App Builders & Libraries Used
