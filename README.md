@@ -92,7 +92,6 @@ Badges are computed purely from `sessions` and `weeklyGoalHours` (never stored s
 - Instant dismissal and reduced-motion accessibility.
 - Responsive and offline-compatible.
 - Preserves existing user data and timers.
-- 
 ---
 
 ## Tools, App Builders & Libraries Used
