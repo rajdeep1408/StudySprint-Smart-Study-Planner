@@ -142,7 +142,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     <div className="space-y-6">
       {/* HERO OVERVIEW HEADER */}
       <section aria-labelledby="core-overview-heading" className="space-y-5">
-        <div className="hybrid-hero-glow surface-card rounded-2xl border border-hairline p-5 sm:p-6">
+        <div className="arrival-stage arrival-delay-0 hybrid-hero-glow surface-card rounded-2xl border border-hairline p-5 sm:p-6">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="min-w-0 space-y-1.5">
               <p className="font-mono-num text-xs font-semibold tracking-wider text-cyan uppercase">
@@ -184,7 +184,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
         {/* TOP-4 CORE KPI STRIP */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {/* 1. Total Studied (Last 7 Days) */}
-          <div className="surface-card rounded-2xl border border-hairline bg-surface p-5">
+          <div className="arrival-stage arrival-delay-1 surface-card rounded-2xl border border-hairline bg-surface p-5">
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-semibold text-muted">
                 Total Studied (Last 7 Days)
@@ -209,7 +209,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
           </div>
 
           {/* 2. Average Confidence (Last 7 Days) */}
-          <div className="surface-card rounded-2xl border border-hairline bg-surface p-5">
+          <div className="arrival-stage arrival-delay-2 surface-card rounded-2xl border border-hairline bg-surface p-5">
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-semibold text-muted">
                 Average confidence (last 7 days)
@@ -256,7 +256,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
           </div>
 
           {/* 3. Weakest Subject (All Time) */}
-          <div className="surface-card rounded-2xl border border-hairline bg-surface p-5">
+          <div className="arrival-stage arrival-delay-3 surface-card rounded-2xl border border-hairline bg-surface p-5">
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-semibold text-muted">
                 Weakest subject (all time)
@@ -294,7 +294,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
           </div>
 
           {/* 4. Weekly Goal Progress */}
-          <div className="surface-card rounded-2xl border border-hairline bg-surface p-5">
+          <div className="arrival-stage arrival-delay-4 surface-card rounded-2xl border border-hairline bg-surface p-5">
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-semibold text-muted">
                 Weekly Goal Progress
@@ -386,7 +386,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
 
         {/* SUBJECT CHART + STREAK SIDE-BY-SIDE ON WIDE SCREENS */}
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-          <div className="surface-card rounded-2xl border border-hairline bg-surface p-5 lg:col-span-7">
+          <div className="arrival-stage arrival-delay-5 surface-card rounded-2xl border border-hairline bg-surface p-5 lg:col-span-7">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-display text-lg font-bold text-ink">
                 Study Time by Subject (Last 7 Days)
@@ -405,7 +405,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
           {/* STUDY STREAK COUNTER */}
           <section
             aria-labelledby="streak-heading"
-            className="surface-card flex flex-col justify-between rounded-2xl border border-hairline bg-surface p-5 lg:col-span-5"
+            className="arrival-stage arrival-delay-6 surface-card flex flex-col justify-between rounded-2xl border border-hairline bg-surface p-5 lg:col-span-5"
           >
             <div>
               <div className="flex flex-wrap items-start justify-between gap-3">
@@ -564,7 +564,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
       </section>
 
       {/* SMART ALERTS & DAILY TARGET SECTION (Directly below core items) */}
-      <section aria-labelledby="smart-alerts-heading" className="space-y-3">
+      <section aria-labelledby="smart-alerts-heading" className="arrival-stage arrival-delay-7 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2
             id="smart-alerts-heading"
@@ -691,7 +691,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
       </section>
 
       {/* TODAY'S STUDY PLAN & RECENT STUDY ACTIVITY */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+      <div className="arrival-stage arrival-delay-8 grid grid-cols-1 gap-5 lg:grid-cols-2">
         {/* Today's Study Plan (Smart Revision Suggestions) */}
         <section
           aria-labelledby="study-plan-heading"

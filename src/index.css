@@ -597,10 +597,291 @@
   animation-fill-mode: forwards;
 }
 
+/* ── Cinematic Arrival Animation (0–900ms splash, 900–1820ms crossfade & wave) ── */
+
+@keyframes arrival-wash-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes arrival-logo-in {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.84);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes arrival-text-rise {
+  0% {
+    opacity: 0;
+    transform: translateY(13px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes arrival-track-in {
+  0% {
+    opacity: 0;
+    transform: scaleX(0.82);
+  }
+  100% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+@keyframes arrival-glow-pulse {
+  0% {
+    opacity: 0;
+    transform: scale(0.82);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 0.7;
+    transform: scale(1);
+  }
+}
+
+@keyframes arrival-progress-sweep {
+  0% {
+    transform: scaleX(0);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes arrival-brand-exit {
+  0% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-18px) scale(0.9);
+  }
+}
+
+@keyframes arrival-backdrop-out {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes arrival-fade-up {
+  0% {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes arrival-nav-left {
+  0% {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes arrival-nav-top {
+  0% {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes arrival-nav-bottom {
+  0% {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes arrival-welcome-in {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.965);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.arrival-splash {
+  background-color: var(--bg-canvas);
+  will-change: opacity;
+}
+
+.arrival-splash-exit {
+  animation: arrival-backdrop-out 480ms ease-out 40ms forwards;
+}
+
+.arrival-brand {
+  will-change: opacity, transform;
+}
+
+.arrival-splash-exit .arrival-brand {
+  animation: arrival-brand-exit 440ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.arrival-wash {
+  background-image:
+    radial-gradient(62% 52% at 50% 42%, color-mix(in srgb, var(--accent-primary) 16%, transparent) 0%, transparent 70%),
+    radial-gradient(48% 42% at 22% 18%, color-mix(in srgb, var(--accent-cyan) 12%, transparent) 0%, transparent 72%),
+    radial-gradient(50% 45% at 80% 82%, color-mix(in srgb, var(--accent-primary) 10%, transparent) 0%, transparent 74%);
+  opacity: 0;
+  will-change: opacity, transform;
+  animation: arrival-wash-in 720ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.arrival-glow {
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--accent-primary) 30%, transparent) 0%,
+    color-mix(in srgb, var(--accent-cyan) 16%, transparent) 44%,
+    transparent 74%
+  );
+  filter: blur(20px);
+  opacity: 0;
+  will-change: opacity, transform;
+  animation: arrival-glow-pulse 880ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+[data-theme="high-contrast"] .arrival-wash,
+[data-theme="high-contrast"] .arrival-glow {
+  opacity: 0 !important;
+  animation: none !important;
+}
+
+.arrival-logo {
+  will-change: opacity, transform;
+  animation: arrival-logo-in 580ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.arrival-title {
+  will-change: opacity, transform;
+  animation: arrival-text-rise 440ms cubic-bezier(0.16, 1, 0.3, 1) 160ms both;
+}
+
+.arrival-tagline {
+  will-change: opacity, transform;
+  animation: arrival-text-rise 410ms cubic-bezier(0.16, 1, 0.3, 1) 290ms both;
+}
+
+.arrival-progress-track {
+  will-change: opacity, transform;
+  animation: arrival-track-in 260ms cubic-bezier(0.16, 1, 0.3, 1) 100ms both;
+}
+
+.arrival-progress-fill {
+  transform-origin: left center;
+  will-change: transform;
+  animation: arrival-progress-sweep 760ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both;
+}
+
+/* During splash hold, keep reveal elements invisible so they enter cleanly at 900ms */
+[data-arrival="splash"] .arrival-nav-desktop,
+[data-arrival="splash"] .arrival-nav-mobile-top,
+[data-arrival="splash"] .arrival-nav-mobile-bottom,
+[data-arrival="splash"][data-arrival-target="dashboard"] .arrival-stage {
+  opacity: 0;
+}
+
+/* Revealing phase (900–1820ms) — overlapping crossfade + top-to-bottom dashboard wave */
+[data-arrival="revealing"] .arrival-nav-desktop {
+  will-change: opacity, transform;
+  animation: arrival-nav-left 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+[data-arrival="revealing"] .arrival-nav-mobile-top {
+  will-change: opacity, transform;
+  animation: arrival-nav-top 340ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+[data-arrival="revealing"] .arrival-nav-mobile-bottom {
+  will-change: opacity, transform;
+  animation: arrival-nav-bottom 340ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+[data-arrival="revealing"][data-arrival-target="dashboard"] .arrival-stage {
+  will-change: opacity, transform;
+  animation: arrival-fade-up 340ms cubic-bezier(0.16, 1, 0.3, 1) var(--arrival-delay, 0ms) both;
+}
+
+[data-arrival="revealing"][data-arrival-target="welcome"] .arrival-welcome-card {
+  will-change: opacity, transform;
+  animation: arrival-welcome-in 380ms cubic-bezier(0.16, 1, 0.3, 1) 120ms both;
+}
+
+.arrival-delay-0 { --arrival-delay: 80ms; }
+.arrival-delay-1 { --arrival-delay: 190ms; }
+.arrival-delay-2 { --arrival-delay: 240ms; }
+.arrival-delay-3 { --arrival-delay: 290ms; }
+.arrival-delay-4 { --arrival-delay: 340ms; }
+.arrival-delay-5 { --arrival-delay: 420ms; }
+.arrival-delay-6 { --arrival-delay: 470ms; }
+.arrival-delay-7 { --arrival-delay: 510ms; }
+.arrival-delay-8 { --arrival-delay: 550ms; }
+
 @media (prefers-reduced-motion: reduce) {
   .animate-confetti-dot {
     animation: none;
     opacity: 0;
+  }
+  .arrival-splash {
+    display: none !important;
+  }
+  .arrival-wash,
+  .arrival-brand,
+  .arrival-logo,
+  .arrival-title,
+  .arrival-tagline,
+  .arrival-glow,
+  .arrival-progress-track,
+  .arrival-progress-fill,
+  .arrival-nav-desktop,
+  .arrival-nav-mobile-top,
+  .arrival-nav-mobile-bottom,
+  .arrival-stage,
+  .arrival-welcome-card {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
   }
   *,
   *::before,

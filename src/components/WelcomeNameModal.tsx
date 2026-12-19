@@ -144,7 +144,7 @@ export const WelcomeNameModal: React.FC<WelcomeNameModalProps> = ({
       aria-describedby="welcome-dialog-desc"
       className="no-print fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 backdrop-blur-xs"
     >
-      <div className="hybrid-hero-glow surface-card max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-hairline bg-surface p-5 shadow-xl sm:p-6">
+      <div className="arrival-welcome-card hybrid-hero-glow surface-card max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-hairline bg-surface p-5 shadow-xl sm:p-6">
         <div className="flex items-center gap-3">
           <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl ring-1 ring-accent/30">
             <img

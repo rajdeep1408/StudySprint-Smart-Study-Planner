@@ -45,6 +45,18 @@
           midnight: ['#818CF8', '#818CF8'],
           'high-contrast': ['#0000EE', '#8AB4FF'],
         };
+        var canvasColors = {
+          paper: ['#f8fafc', '#0b1120'],
+          ocean: ['#f0f9ff', '#071926'],
+          forest: ['#f3f7f0', '#0b170f'],
+          sunset: ['#fff7ed', '#1f0d06'],
+          lavender: ['#f5f3ff', '#150b2e'],
+          rose: ['#fff1f2', '#240711'],
+          mint: ['#f0fdfa', '#071f1d'],
+          slate: ['#f1f5f9', '#0b111a'],
+          midnight: ['#0b1020', '#0b1020'],
+          'high-contrast': ['#ffffff', '#000000'],
+        };
         var colorTheme = 'paper';
         var mode = 'light';
         try {
@@ -63,6 +75,7 @@
           }
         } catch (e) {}
         var effectiveMode = colorTheme === 'midnight' ? 'dark' : mode;
+        var idx = effectiveMode === 'dark' ? 1 : 0;
         var root = document.documentElement;
         root.setAttribute('data-theme', colorTheme);
         if (effectiveMode === 'dark') {
@@ -71,12 +84,12 @@
           root.classList.remove('dark');
         }
         root.style.colorScheme = effectiveMode;
+        if (canvasColors[colorTheme]) {
+          root.style.backgroundColor = canvasColors[colorTheme][idx];
+        }
         var meta = document.querySelector('meta[name="theme-color"]');
         if (meta && metaColors[colorTheme]) {
-          meta.setAttribute(
-            'content',
-            metaColors[colorTheme][effectiveMode === 'dark' ? 1 : 0]
-          );
+          meta.setAttribute('content', metaColors[colorTheme][idx]);
         }
       })();
     </script>

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrivalPhase, ArrivalSplash } from './components/ArrivalSplash';
 import { ConfirmModal } from './components/ConfirmModal';
 import { DashboardTab } from './components/DashboardTab';
 import { EditSessionModal } from './components/EditSessionModal';
@@ -158,6 +159,59 @@ export default function App() {
     return loadTimerRuntime(defaultTimerSubj, initialSetup.data.timerConfig);
   });
 
+  const [arrivalPhase, setArrivalPhase] = useState<ArrivalPhase>(() => {
+    if (typeof window === 'undefined') return 'done';
+    try {
+      return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+        ? 'done'
+        : 'splash';
+    } catch {
+      return 'splash';
+    }
+  });
+  const arrivalTimersRef = useRef<number[]>([]);
+  const arrivalFinishedRef = useRef<boolean>(arrivalPhase === 'done');
+
+  const dismissArrival = useCallback(() => {
+    for (const id of arrivalTimersRef.current) {
+      window.clearTimeout(id);
+    }
+    arrivalTimersRef.current = [];
+    arrivalFinishedRef.current = true;
+    setArrivalPhase('done');
+  }, []);
+
+  // One-shot arrival sequence: splash (0–900ms) -> revealing (900–1820ms) -> done
+  useEffect(() => {
+    if (arrivalFinishedRef.current) return;
+    const revealId = window.setTimeout(() => {
+      if (!arrivalFinishedRef.current) {
+        setArrivalPhase('revealing');
+      }
+    }, 900);
+    const doneId = window.setTimeout(() => {
+      dismissArrival();
+    }, 1820);
+    arrivalTimersRef.current = [revealId, doneId];
+    return () => {
+      window.clearTimeout(revealId);
+      window.clearTimeout(doneId);
+      arrivalTimersRef.current = [];
+    };
+  }, [dismissArrival]);
+
+  // Allow immediate dismissal with Escape while splash or reveal is active
+  useEffect(() => {
+    if (arrivalPhase === 'done') return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        dismissArrival();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [arrivalPhase, dismissArrival]);
+
   const effectiveTheme = getEffectiveThemeMode(data.colorTheme, data.theme);
   const pendingClearStorageRef = useRef(false);
 
@@ -167,6 +221,8 @@ export default function App() {
     root.setAttribute('data-theme', data.colorTheme);
     root.classList.toggle('dark', effectiveTheme === 'dark');
     root.style.colorScheme = effectiveTheme;
+    // Clear pre-paint inline background so CSS variable theme changes take effect seamlessly
+    root.style.backgroundColor = '';
 
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
@@ -1107,6 +1163,14 @@ export default function App() {
   return (
     <div
       id="top"
+      data-arrival={arrivalPhase !== 'done' ? arrivalPhase : undefined}
+      data-arrival-target={
+        arrivalPhase !== 'done'
+          ? welcomeOpen
+            ? 'welcome'
+            : 'dashboard'
+          : undefined
+      }
       className="flex min-h-screen flex-col bg-canvas text-ink md:block md:pl-64"
     >
       <Header
@@ -1222,12 +1286,16 @@ export default function App() {
         </main>
       </div>
 
-      {welcomeOpen ? (
+      {welcomeOpen && arrivalPhase !== 'splash' ? (
         <WelcomeNameModal
           open={welcomeOpen}
           onContinue={handleCompleteWelcome}
           onSkip={handleSkipWelcome}
         />
+      ) : null}
+
+      {arrivalPhase !== 'done' ? (
+        <ArrivalSplash phase={arrivalPhase} onDismiss={dismissArrival} />
       ) : null}
 
       <EditSessionModal

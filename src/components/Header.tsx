@@ -66,7 +66,7 @@ export const Header: React.FC<HeaderProps> = ({
       {/* Desktop Left Navigation Rail (follows active global theme & light/dark mode) */}
       <aside
         aria-label="Primary sidebar navigation"
-        className="no-print hidden md:fixed md:inset-y-0 md:left-0 md:z-30 md:flex md:w-64 md:flex-col md:border-r md:border-hairline md:bg-surface md:text-ink"
+        className="no-print arrival-nav-desktop hidden md:fixed md:inset-y-0 md:left-0 md:z-30 md:flex md:w-64 md:flex-col md:border-r md:border-hairline md:bg-surface md:text-ink"
       >
         <div className="flex h-full flex-col justify-between px-4 py-5">
           <div className="space-y-6">
@@ -201,7 +201,7 @@ export const Header: React.FC<HeaderProps> = ({
       </aside>
 
       {/* Mobile Top Header (compact, non-sticky so <= 15% sticky height cap is easily preserved) */}
-      <header className="no-print border-b border-hairline bg-surface md:hidden">
+      <header className="no-print arrival-nav-mobile-top border-b border-hairline bg-surface md:hidden">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-2.5">
           <a
             href="#top"
@@ -261,7 +261,7 @@ export const Header: React.FC<HeaderProps> = ({
       {/* Mobile Fixed Bottom Navigation Bar (single fixed bar, h-16 = 64px) */}
       <nav
         aria-label="Mobile navigation"
-        className="no-print fixed inset-x-0 bottom-0 z-40 border-t border-hairline bg-surface/95 backdrop-blur-md md:hidden"
+        className="no-print arrival-nav-mobile-bottom fixed inset-x-0 bottom-0 z-40 border-t border-hairline bg-surface/95 backdrop-blur-md md:hidden"
       >
         <div className="mx-auto grid h-16 max-w-lg grid-cols-4 items-center px-1">
           {TABS.map((tab) => {
